@@ -1,4 +1,7 @@
 import streamlit as st
+from auth import require_role
+
+require_role("guest")
 
 st.title("Agent trace")
 

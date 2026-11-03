@@ -1,6 +1,8 @@
 import streamlit as st
-
 import ui_common as ui
+from auth import require_role
+
+require_role("guest")
 
 st.title("Project Management Agent")
 

@@ -61,7 +61,7 @@ def router(state: schemas.State):
     update = {}
     interview_agent_state = state.get("interview_state")
     planner_agent_state = state.get("planner_state")
-    tracking_agent_state = state.get("tracking_agent")
+    tracking_agent_state = state.get("tracking_state")
 
     print(f"----INTERVIEW AGENT TYPE: {type(interview_agent_state)}")
 

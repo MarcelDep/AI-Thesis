@@ -40,32 +40,50 @@ if users_data:
         key="users_editor"
     )
 
-    if st.button("Zapisz zmiany"):
+    if st.button("Save changes"):
         changes_count = 0
+        response = (
+            supabase.table("users")
+            .select("email")
+            .eq("role", "admin")
+            .execute()
+        )
+        admin_emails = {user["email"] for user in response.data}
+        admin_count = len(admin_emails)
 
         for index, row in edited_df.iterrows():
             old_role = df.loc[index, "role"]
             new_role = row["role"]
 
             if old_role != new_role:
+                if old_role == "admin" and new_role != "admin":
+                    if admin_count <= 1:
+                        st.error(
+                            f"Cannot remove the last admin: {row['email']}."
+                        )
+                        continue
+                    admin_count -= 1
+
+                elif old_role != "admin" and new_role == "admin":
+                    admin_count += 1
+
                 supabase.table("users").update(
                     {"role": new_role}
                 ).eq("email", row["email"]).execute()
-
                 changes_count += 1
 
         if changes_count > 0:
-            st.success(f"Zapisano zmiany dla {changes_count} użytkowników.")
+            st.success(f"Saved changes for {changes_count} users.")
             st.rerun()
         else:
-            st.info("Nie wprowadzono żadnych zmian.")
+            st.info("No changes were made.")
 
     st.divider()
 
     st.subheader("Delete user")
 
     selected_email = st.selectbox(
-        "Wybierz użytkownika do usunięcia",
+        "Choose user account to remove",
         options=[user["email"] for user in users_data],
         key="delete_user_select"
     )
@@ -76,15 +94,15 @@ if users_data:
     )
 
     if selected_user["role"] == "admin":
-        st.warning("Wybrany użytkownik jest administratorem.")
+        st.warning("Picked user is an administrator.")
 
     confirm_delete = st.checkbox(
-        f"Potwierdzam usunięcie użytkownika {selected_email}",
+        f"I confirm deletion of user: {selected_email}",
         key="confirm_delete"
     )
 
     if st.button(
-        "Usuń użytkownika",
+        "Remove user",
         type="primary",
         disabled=not confirm_delete
     ):
@@ -99,7 +117,7 @@ if users_data:
         admins_count = len(admins_response.data)
 
         if selected_user["role"] == "admin" and admins_count <= 1:
-            st.error("Nie można usunąć ostatniego administratora!")
+            st.error("You can't remove last admin!")
 
         else:
             supabase.table("conversations").delete().eq(
@@ -110,8 +128,8 @@ if users_data:
                 "email", selected_email
             ).execute()
 
-            st.success(f"Użytkownik {selected_email} został usunięty.")
+            st.success(f"User {selected_email} was removed.")
             st.rerun()
 
 else:
-    st.info("Brak użytkowników w bazie.")
+    st.info("None users in database.")

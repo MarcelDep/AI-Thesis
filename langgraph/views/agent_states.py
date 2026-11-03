@@ -1,6 +1,9 @@
 import streamlit as st
-
 from ui_common import to_dict, md_table
+
+from auth import require_role
+
+require_role("guest")
 
 STATUS_ICON = {"done": "✅", "in_progress": "🔄", "not_started": "⬜"}
 REQUIRED_FIELDS = ["goal", "technologies", "deadline", "working_style", "requirements"]

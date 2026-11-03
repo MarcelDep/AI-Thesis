@@ -39,7 +39,6 @@ chat_page = st.Page("views/chat.py", title="Chat", icon="💬", default=True)
 states_page = st.Page("views/agent_states.py", title="Agent states", icon="📁")
 trace_page = st.Page("views/agent_trace.py", title="Agent trace", icon="🔍")
 about_page = st.Page("views/about.py", title="About", icon="ℹ️")
-login_page = st.Page("views/login.py", title="Log in")
 users_page = st.Page("views/admin/users.py", title="Users")
 
 details = [states_page, trace_page, about_page]
@@ -87,7 +86,6 @@ else:
     pg = st.navigation({
         "Home": [chat_page],
         "Details": details,
-        "Account": [login_page],
     })
 
 with st.sidebar:
@@ -104,29 +102,28 @@ with st.sidebar:
         st.rerun()
 
     if logged_in:
-        st.subheader("History")
-        conversations = storage.list_conversations(ui.current_email())
-        if not conversations:
-            st.caption("No saved conversations yet.")
-        for conv in conversations:
-            is_current = conv["id"] == st.session_state.conv_id
-            label = f"{conv['title']}  ·  {conv['updated_at'][:10]}"
-            if st.button(
-                label,
-                key=f"conv_{conv['id']}",
-                type="primary" if is_current else "secondary",
-                use_container_width=True,
-                disabled=busy,
-            ):
-                ui.load_conversation(conv["id"])
-                st.rerun()
+        if role != "guest":
+            st.subheader("History")
+            conversations = storage.list_conversations(ui.current_email())
+            if not conversations:
+                st.caption("No saved conversations yet.")
+            for conv in conversations:
+                is_current = conv["id"] == st.session_state.conv_id
+                label = f"{conv['title']}  ·  {conv['updated_at'][:10]}"
+                if st.button(
+                    label,
+                    key=f"conv_{conv['id']}",
+                    type="primary" if is_current else "secondary",
+                    use_container_width=True,
+                    disabled=busy,
+                ):
+                    ui.load_conversation(conv["id"])
+                    st.rerun()
 
-        st.divider()
-        st.subheader("GitHub")
-        st.text_input("GitHub repo", key="gh_repo", disabled=busy)
-        st.text_input("GitHub owner", key="gh_owner", disabled=busy)
-        st.caption("The token is read from GITHUB_PAT in the .env file.")
-    else:
-        st.caption("GitHub tools are available after logging in.")
+    st.divider()
+    st.subheader("GitHub")
+    st.text_input("GitHub repo", key="gh_repo", disabled=busy)
+    st.text_input("GitHub owner", key="gh_owner", disabled=busy)
+    st.caption("The token is read from GITHUB_PAT in the .env file.")
 
 pg.run()
