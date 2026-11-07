@@ -12,3 +12,5 @@ langchain-google-vertexai
 streamlit[auth]
 st-supabase-connection
 supabase
+fastmcp 
+langchain-mcp-adapters

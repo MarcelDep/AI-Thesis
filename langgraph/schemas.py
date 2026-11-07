@@ -26,10 +26,6 @@ class CommitsMsgSha(BaseModel):
     commit_message: str = ''
     commit_sha: str = ''
 
-class GithubVariables(BaseModel):
-    repo: str = ""
-    owner: str = ""
-
 # Extraction
 class TrackingExtraction(BaseModel):
     task_id: list[int]
@@ -129,4 +125,5 @@ class State(AgentState):
     interview_state: InterviewState
     planner_state: PlannerState
     tracking_state: TrackingState
-    github_variables: GithubVariables
+    github_repo: str = ""
+    email: str = ""

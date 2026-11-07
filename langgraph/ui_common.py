@@ -85,7 +85,8 @@ def initial_state():
         "interview_state": schemas.InterviewState(),
         "planner_state": schemas.PlannerState(),
         "tracking_state": schemas.TrackingState(),
-        "github_variables": schemas.GithubVariables(),
+        "github_repo": "",
+        "email": ""
     }
 
 def init_session():
@@ -153,11 +154,9 @@ def run_turn(user_text):
     turn_no = len(st.session_state.trace) + 1
 
     state = dict(st.session_state.graph_state)          # copy: the stored state changes only on success
-    state["messages"] = list(state.get("messages", [])) + [{"role": "user", "content": user_text}]
-    gh = to_dict(state.get("github_variables"))
-    state["github_variables"] = schemas.GithubVariables(
-        **{**gh, "repo": st.session_state.gh_repo, "owner": st.session_state.gh_owner}
-    )
+    state["messages"] = list(state.get("messages", [])) + [{"role": "user", "content": user_text}]    
+    state["github_repo"] = st.session_state.gh_repo
+    state["email"] = st.user.email if st.user.is_logged_in else None
 
     events, final = [], None
     tee = Tee(sys.stdout)

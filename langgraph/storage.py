@@ -66,7 +66,6 @@ def state_from_json(raw):
         "tracking_state": schemas.TrackingState.model_validate(
             d.get("tracking_state", {})
         ),
-        "github_variables": schemas.GithubVariables(),
     }
 
 
@@ -178,3 +177,32 @@ def remove_account(actor_role, target_user_id):
 
     except Exception as e:
         return f"Error deleting account: {str(e)}"
+
+def create_state(email, state):
+    '''Saves OAuth state (temporary) to Supabase'''
+    supabase.table("oauth_states").insert({
+        "state": state,
+        "email": email,
+    }).execute()
+        
+def save_github_token(email, token, github_login):
+    '''Saves GitHub access token (permanent, one row per user)'''
+    supabase.table("github_tokens").upsert({
+        "email": email,
+        "access_token": token,
+        "github_login": github_login,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }, on_conflict="email").execute()
+
+def pop_state(state, ttl_minutes=10):
+    '''Returns the state row and deletes it (one-time use). None if missing or expired.'''
+    res = supabase.table("oauth_states").select("*").eq("state", state).execute()
+    supabase.table("oauth_states").delete().eq("state", state).execute()
+    return res.data[0] if res.data else None
+
+def get_github_token(email):
+    res = supabase.table("github_tokens").select("*").eq("email", email).execute()
+    return res.data[0] if res.data else None
+
+def delete_github_token(email):
+    supabase.table("github_tokens").delete().eq("email", email).execute()

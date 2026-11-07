@@ -3,6 +3,8 @@ import config
 import schemas
 import geocoder
 import requests
+import storage
+import streamlit as st
 from   langchain_core.tools import tool
 from   langgraph.types      import Command
 from   langchain.tools      import ToolRuntime
@@ -24,21 +26,29 @@ def get_commit_messages(runtime: ToolRuntime):
     state = runtime.state
     print(f"TRACKING STATE TYPE {type(state['tracking_state'])}")
     print(f'----STATE: {state["tracking_state"]}')
-    gh = state["github_variables"]
+    email = state["email"]
+    if email is not None:
+        gh_data = storage.get_github_token(email)
+    print(f"----GH DATA {gh_data}")
+    repo = state["github_repo"]
     tracking = state["tracking_state"]
     update = {}
-    if not gh.owner or not gh.repo:
-        text = "ERROR: GitHub owner or repo is not set. Ask the user to fill them in the sidebar."
+    if gh_data is None:
+        text = "ERROR: User did not log into GitHub."
+    elif not repo:
+        text = "ERROR: GitHub repo is not set. Ask the user to fill them in the sidebar."
     else:
-        headers = {"Authorization": f"Bearer {os.getenv('GITHUB_PAT')}", "Accept": "application/vnd.github+json",}
-        response = requests.get(f'https://api.github.com/repos/{gh.owner}/{gh.repo}/commits', headers=headers)
+        headers = {"Authorization": f"Bearer {gh_data['access_token']}", "Accept": "application/vnd.github+json",}
+        response = requests.get(f'https://api.github.com/repos/{gh_data['github_login']}/{repo}/commits', headers=headers)
         if response.status_code != 200:
-            if response["message"] == "Bad credentials":
-                print(f"----RESPONSE: {response['message']}")
+            error_data = response.json()
+            print(f"----RESPONSE: {error_data}")
+            if error_data.get("message") == "Bad credentials":
+                print(f"----RESPONSE: {error_data['message']}")
                 text  = "ERROR: user has provided invalid GitHub credintials. Check if they are correct and try again."
             else:
-                print(f"----RESPONSE: {response['message']}")
-                text = "UKNOWN ERROR." 
+                print(f"----RESPONSE: {error_data.get('message')}")
+                text = f"UNKNOWN ERROR: {error_data.get('message')}"
         else:
             response = response.json()
             commits_with_sha = [
@@ -60,6 +70,10 @@ def get_commit_diff(runtime: ToolRuntime) -> str:
     """Fetch the code changes between two commits of the user's GitHub repository."""    
     print(f'----TOOL get_commit_diff was called')
     state = runtime.state
+    email = state["email"]
+    if email is not None:
+        gh_data = storage.get_github_token(email)
+    repo = state["github_repo"]
     print(f"TRACKING STATE TYPE {type(state['tracking_state'])}")
     print(f'----STATE: {state["tracking_state"]}')
     prompt = state["messages"][-1]
@@ -74,9 +88,9 @@ def get_commit_diff(runtime: ToolRuntime) -> str:
         {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {state['tracking_state']}"}
     ])
     print(f"----SHA EXTRACTION FINISHED")
-    headers = {"Authorization": f"Bearer {os.getenv('GITHUB_PAT')}", "Accept": "application/vnd.github.diff",}
+    headers = {"Authorization": f"Bearer {gh_data['access_token']}", "Accept": "application/vnd.github.diff",}
     basehead = f"{shas.base_sha}...{shas.head_sha}"
-    response = requests.get(f'https://api.github.com/repos/{state["github_variables"].owner}/{state["github_variables"].repo}/compare/{basehead}', headers=headers)
+    response = requests.get(f'https://api.github.com/repos/{gh_data["github_login"]}/{repo}/compare/{basehead}', headers=headers)
     print("STATUS:", response.status_code)
     print("CONTENT-TYPE:", response.headers.get("Content-Type"))
     print("URL:", response.url)
