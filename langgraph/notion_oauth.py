@@ -7,9 +7,7 @@ load_dotenv()
 
 CLIENT_ID = os.getenv("NOTION_CLIENT_ID")
 CLIENT_SECRET = os.getenv("NOTION_CLIENT_SECRET")
-REDIRECT_URI = os.getenv("NOTION_REDIRECT_URI")
-TOKEN_URL = "https://api.notion.com/v1/oauth/token"
-
+REDIRECT_URI = os.getenv("REDIRECT_URI")
 
 def get_notion_auth_url(state: str):
     params = {
@@ -21,30 +19,18 @@ def get_notion_auth_url(state: str):
     }
     return "https://api.notion.com/v1/oauth/authorize?" + urlencode(params)
 
-
-def _token_request(body: dict):
+def exchange_notion_code(code: str):
     response = requests.post(
-        TOKEN_URL,
+        "https://api.notion.com/v1/oauth/token",
         auth=(CLIENT_ID, CLIENT_SECRET),
-        json=body,
+        json={
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": REDIRECT_URI,
+        },
         timeout=15,
     )
     data = response.json()
     if not response.ok or "error" in data:
         raise Exception(data.get("error_description") or data.get("error") or response.text)
     return data
-
-
-def exchange_notion_code(code: str):
-    return _token_request({
-        "grant_type": "authorization_code",
-        "code": code,
-        "redirect_uri": REDIRECT_URI,
-    })
-
-
-def refresh_notion_token(refresh_token: str):
-    return _token_request({
-        "grant_type": "refresh_token",
-        "refresh_token": refresh_token,
-    })

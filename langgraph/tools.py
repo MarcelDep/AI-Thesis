@@ -21,110 +21,103 @@ def user_location():
 
 @tool
 def get_commit_messages(runtime: ToolRuntime):
-    """Fetch the list of  commits (message and SHA) from the user's GitHub repository."""
-    print(f'----TOOL get_commit_messages was called')
+    """Fetch the list of commits (message and SHA) from the user's GitHub repository."""
     state = runtime.state
-    print(f"TRACKING STATE TYPE {type(state['tracking_state'])}")
-    print(f'----STATE: {state["tracking_state"]}')
-    email = state["email"]
-    if email is not None:
-        gh_data = storage.get_github_token(email)
-    print(f"----GH DATA {gh_data}")
-    repo = state["github_repo"]
+    email = state.get("email")
+    gh_data = storage.get_github_token(email) if email else None
+    repo = state.get("github_repo")
     tracking = state["tracking_state"]
     update = {}
-    if gh_data is None:
-        text = "ERROR: User did not log into GitHub."
+    
+    if not gh_data:
+        text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
     elif not repo:
-        text = "ERROR: GitHub repo is not set. Ask the user to fill them in the sidebar."
+        text = "ERROR: GitHub repo is not set. Ask the user to fill it in the sidebar."
     else:
-        headers = {"Authorization": f"Bearer {gh_data['access_token']}", "Accept": "application/vnd.github+json",}
-        response = requests.get(f'https://api.github.com/repos/{gh_data['github_login']}/{repo}/commits', headers=headers)
-        if response.status_code != 200:
-            error_data = response.json()
-            print(f"----RESPONSE: {error_data}")
-            if error_data.get("message") == "Bad credentials":
-                print(f"----RESPONSE: {error_data['message']}")
-                text  = "ERROR: user has provided invalid GitHub credintials. Check if they are correct and try again."
-            else:
-                print(f"----RESPONSE: {error_data.get('message')}")
-                text = f"UNKNOWN ERROR: {error_data.get('message')}"
+        response = requests.get(
+            f"https://api.github.com/repos/{gh_data['github_login']}/{repo}/commits",
+            headers={
+                "Authorization": f"Bearer {gh_data['access_token']}",
+                "Accept": "application/vnd.github+json",
+            },
+            params={"per_page": 100},
+            timeout=15,
+        )
+
+        if response.status_code == 401:
+            storage.delete_github_token(email)
+            text = "ERROR: GitHub token expired or was revoked. Tell the user to click 'Connect to GitHub' in the sidebar and then repeat the request."
+        elif response.status_code == 404:
+            text = "ERROR: Repository not found. Either the repo name is wrong or the GitHub App is not installed on it. Ask the user to check the repo name in the sidebar and the app installation."
+        elif response.status_code != 200:
+            text = f"ERROR {response.status_code}: {response.text[:300]}"
         else:
-            response = response.json()
             commits_with_sha = [
                 schemas.CommitsMsgSha(
                     commit_message=commit["commit"]["message"],
                     commit_sha=commit["sha"],
                 )
-                for commit in response
+                for commit in response.json()
             ]
-            print(f"COMMIT MESSAGES: {commits_with_sha}")
             update["tracking_state"] = tracking.model_copy(update={"commits_msg_sha": commits_with_sha})
-            text = f"Commit messeges resolved correctly: {commits_with_sha}"
+            text = f"Commit messages resolved correctly: {commits_with_sha}"
 
     update["messages"] = [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
     return Command(update=update)
 
 @tool
-def get_commit_diff(runtime: ToolRuntime) -> str:
-    """Fetch the code changes between two commits of the user's GitHub repository."""    
-    print(f'----TOOL get_commit_diff was called')
+def get_commit_diff(runtime: ToolRuntime):
+    """Fetch the code changes between two commits of the user's GitHub repository."""
     state = runtime.state
-    email = state["email"]
-    if email is not None:
-        gh_data = storage.get_github_token(email)
-    repo = state["github_repo"]
-    print(f"TRACKING STATE TYPE {type(state['tracking_state'])}")
-    print(f'----STATE: {state["tracking_state"]}')
     prompt = state["messages"][-1]
-    print(f"----BEFORE SHA EXTRACTION CALLED")
-    extract_llm = llm.with_structured_output(schemas.TrackingShaExtraction)
-    print(f"----SHA EXTRACTION CALLED")
-    shas = extract_llm.invoke([
-        {
-            "role": "system",
-            "content": f"You're extraction agent. Other agent decided that it needs to get diff of two github commits. Based on conversation history, user prompt and list of commit messages pick base_sha and head_sha values. Both base_sha and head_sha are sha's of commits from list. Base sha is base commit and changes in head sha will be compared to base sha commit."
-        },
-        {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {state['tracking_state']}"}
-    ])
-    print(f"----SHA EXTRACTION FINISHED")
-    headers = {"Authorization": f"Bearer {gh_data['access_token']}", "Accept": "application/vnd.github.diff",}
-    basehead = f"{shas.base_sha}...{shas.head_sha}"
-    response = requests.get(f'https://api.github.com/repos/{gh_data["github_login"]}/{repo}/compare/{basehead}', headers=headers)
-    print("STATUS:", response.status_code)
-    print("CONTENT-TYPE:", response.headers.get("Content-Type"))
-    print("URL:", response.url)
-    print("RESPONSE:", response.text[:2000])
-    if response.status_code != 200:
-        if response["message"] == "Bad credentials":
-            print(f"----RESPONSE: {response['message']}")
-            diff = "ERROR: user has provided invalid GitHub credintials. Check if they are correct and try again."
-        else:
-            print(f"----RESPONSE: {response['message']}")
-            diff = "UKNOWN ERROR."
+    email = state.get("email")
+    gh_data = storage.get_github_token(email) if email else None
+    repo = state["github_repo"]
+    update = {}
+
+    if not gh_data:
+        text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
+    elif not repo:
+        text = "ERROR: GitHub repo is not set. Ask the user to fill it in the sidebar."
     else:
-        print(f"----BASE and head shas: {shas}")
-        print(response.text)
-        diff = response.text[:20000]
+        extract_llm = llm.with_structured_output(schemas.TrackingShaExtraction)
+        shas = extract_llm.invoke([
+            {
+                "role": "system",
+                "content": f"You're extraction agent. Other agent decided that it needs to get diff of two github commits. Based on conversation history, user prompt and list of commit messages pick base_sha and head_sha values. Both base_sha and head_sha are sha's of commits from list. Base sha is base commit and changes in head sha will be compared to base sha commit."
+            },
+            {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {state['tracking_state']}"}
+        ])
 
-    tracking_state = state["tracking_state"]
+        response = requests.get(
+            f'https://api.github.com/repos/{gh_data["github_login"]}/{repo}/compare/{shas.base_sha}...{shas.head_sha}',
+            headers={
+                "Authorization": f"Bearer {gh_data['access_token']}",
+                "Accept": "application/vnd.github.diff",
+            },
+            timeout=30,
+        )
 
-    updated_tracking_state = tracking_state.model_copy(
-        update={"last_diff": diff}
-    )
+        if response.status_code == 401:
+            storage.delete_github_token(email)
+            text = "ERROR: GitHub token expired or was revoked. Tell the user to click 'Connect to GitHub' in the sidebar and then repeat the request."
+        elif response.status_code != 200:
+            text = f"ERROR {response.status_code}: {response.text[:300]}"
+        else:
+            update["tracking_state"] = state["tracking_state"].model_copy(
+                update={"last_diff": response.text[:20000]}
+            )
+            text = "get_commit_diff tool was called"
 
-    return Command(
-        update={
-            "tracking_state": updated_tracking_state,
-            "messages": [ToolMessage(
-                    content="get_commit_diff tool was called",
-                    tool_call_id=runtime.tool_call_id,)]})
+    update["messages"] = [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
+    return Command(update=update)
 
 @tool
 def modify_tasks_status(runtime: ToolRuntime) -> dict:
     """Update the status of tasks in the project plan based on the fetched commits and diff."""
     print(f'----TOOL modify_tasks_status was called')    
     state = runtime.state
+    prompt = state["messages"][-1] 
     planner_state = state["planner_state"]
     tracking_state = state["tracking_state"]
 
@@ -150,11 +143,11 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
     result = updater.invoke([
         {"role": "system", "content": ('''
             You update task statuses. Each task line is: phase_id | task_id | name | current status.
-            Based on the commit messages and/or diff (one may be empty), return an update only for tasks
+            Based on the user prompt and/or commit messages and/or diff (one may be empty), return an update only for tasks
             the evidence clearly shows are in_progress or done. Omit every task you are unsure about.'''
         )},
         {"role": "user", "content": (
-            f"TASKS: {tasks_text} COMMITS: {commits_text} DIFF: {tracking_state.last_diff[:20000]}"
+            f"USER PROMPT: {prompt} TASKS: {tasks_text} COMMITS: {commits_text} DIFF: {tracking_state.last_diff[:20000]}"
         )},
     ])
 
@@ -179,3 +172,52 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
         "planner_state": new_plan,
         "messages": [ToolMessage(content=f"modify_tasks_status tool was called: {summary}", tool_call_id=runtime.tool_call_id)],
     })
+
+@tool
+def create_notion_report(runtime: ToolRuntime):
+    """Create a Notion page with a report of what the user has done so far."""
+    print(f'----TOOL create_notion_report was called') 
+    state = runtime.state
+    email = state.get("email")
+    notion_data = storage.get_notion_token(email) if email else None
+
+    if not notion_data:
+        text = "ERROR: Notion is not connected. Ask the user to log in with Google and connect Notion in the sidebar."
+    else:
+        report = llm.invoke([
+            {"role": "system", "content": (
+                "You create a report of what was done by a user. Respond ONLY in Markdown, "
+                "without code fences. Use '# heading' for the title. Base the report on the "
+                "planner's plan and what the user has done. Include core facts about the project "
+                "from the interview agent state."
+            )},
+            {"role": "user", "content": (
+                f"Conversation history: {state['messages']}, "
+                f"Interview agent state: {state['interview_state']}, "
+                f"Planner agent state: {state['planner_state']}"
+            )},
+        ])
+
+        print(f"----RESPONSE {report.content[0]["text"]}")
+
+        response = requests.post(
+            "https://api.notion.com/v1/pages",
+            headers={
+                "Authorization": f"Bearer {notion_data['access_token']}",
+                "Notion-Version": "2026-03-11",
+            },
+            json={"markdown": report.content[0]["text"]},
+            timeout=30,
+        )
+
+        print("----NOTION:", response.status_code, response.text[:500])
+
+        if response.status_code == 401:
+            storage.delete_notion_token(email)
+            text = "ERROR: Notion token expired or was revoked. Tell the user to click 'Connect to Notion' in the sidebar and then repeat the request."
+        elif not response.ok:
+            text = f"ERROR {response.status_code}: {response.json().get('message')}"
+        else:
+            text = f"Notion report created: {response.json().get('url')}"
+
+    return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})

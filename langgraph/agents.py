@@ -10,9 +10,9 @@ from langchain.messages import AIMessage, HumanMessage, SystemMessage
 
 thread_config = {"configurable": {"thread_id": "1"}}
 
-interview_agent_tools = [tools.user_location,]
-planner_agent_tools = [tools.user_location,]
-tracking_agent_tools = [tools.get_commit_messages, tools.get_commit_diff, tools.modify_tasks_status]
+interview_agent_tools = [tools.user_location, tools.create_notion_report]
+planner_agent_tools = [tools.user_location, tools.create_notion_report]
+tracking_agent_tools = [tools.get_commit_messages, tools.get_commit_diff, tools.modify_tasks_status, tools.create_notion_report]
 
 llm = config.llm
 
@@ -28,12 +28,10 @@ def extract_interview_state(state: schemas.State) -> schemas.InterviewState:
 
     new_values = {k: v for k, v in extracted.model_dump().items() if v.strip()}
     updated = current.model_copy(update=new_values)
-    print(f"----EXTRACTION of interview_agent state: {updated.model_dump()}")
     return updated
 
 class Agent():
     def response(self, state: schemas.State):
-        print(f"----MESSEGES: {state['messages']}")
         prompt = state["messages"][-1]
         print(f'----AGENT {state["choosed_agent"]} will respond')
         result = self.agent.invoke(
@@ -41,7 +39,6 @@ class Agent():
         )
         print(f"----RESULT {result}")
         structured_output = result.get("structured_response")
-        print(f'----AGENT {state["choosed_agent"]} answer: {structured_output}')
         response = {
             "messages": [AIMessage(content=structured_output.content)],
             "update_state": structured_output.update_state,
@@ -62,8 +59,6 @@ def router(state: schemas.State):
     interview_agent_state = state.get("interview_state")
     planner_agent_state = state.get("planner_state")
     tracking_agent_state = state.get("tracking_state")
-
-    print(f"----INTERVIEW AGENT TYPE: {type(interview_agent_state)}")
 
     if any(value == "" for value in interview_agent_state.model_dump().values()):
         interview_state = extract_interview_state(state)

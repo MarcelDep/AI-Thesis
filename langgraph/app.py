@@ -14,6 +14,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from datetime import datetime, timezone, timedelta
 import github_oauth
+import notion_oauth
 
 load_dotenv()
 
@@ -27,32 +28,39 @@ ui.init_session()
 
 code = st.query_params.get("code")
 state = st.query_params.get("state")
-github_error = st.query_params.get("error")
+oauth_error = st.query_params.get("error")
 
-if code or github_error:
+if code or oauth_error:
     st.query_params.clear()
 
-    if github_error:
-        st.error(f"GitHub authorization failed: {github_error}")
+    if oauth_error:
+        st.error(f"Authorization failed: {oauth_error}")
+    elif not st.user.is_logged_in:
+        st.error("Zaloguj się przez Google i połącz konto ponownie.")
     else:
         row = storage.pop_state(state) if state else None
-        if not row:
-            st.error(f"Nieprawidłowy state (z URL: {state})")
+        if not row or row["email"] != st.user.email:
+            st.error("Nieprawidłowy state. Spróbuj połączyć ponownie.")
         else:
             try:
-                token = github_oauth.exchange_code_for_token(code)["access_token"]
-                gh_user = github_oauth.user_info(token)
-
-                st.session_state.github_token = token
-                st.session_state.github_user = gh_user["login"]
-
-                if st.user.is_logged_in:
+                if row["provider"] == "github":
+                    token = github_oauth.exchange_code_for_token(code)["access_token"]
+                    gh_user = github_oauth.user_info(token)
                     storage.save_github_token(st.user.email, token, gh_user["login"])
+                    st.session_state.github_token = token
+                    st.session_state.github_user = gh_user["login"]
+                elif row["provider"] == "notion":
+                    data = notion_oauth.exchange_notion_code(code)
+                    storage.save_notion_token(st.user.email, data)
+                    st.session_state.notion_workspace = data.get("workspace_name") or "Notion"
             except Exception as e:
-                st.error(f"GitHub OAuth error: {e}")
+                st.error(f"OAuth error ({row['provider']}): {e}")
 
 def log_out():
     ui.reset_conversation()
+    for key in ("github_token", "github_user", "gh_auth_url",
+                "notion_workspace", "notion_auth_url"):
+        st.session_state.pop(key, None)
     st.logout()
 
 supabase = storage.supabase
@@ -73,6 +81,11 @@ admin_panel = [users_page,]
 
 if logged_in:
     email = st.user.email
+
+    if "notion_workspace" not in st.session_state:
+        saved = storage.get_notion_token(email)
+        if saved:
+            st.session_state.notion_workspace = saved.get("workspace_name") or "Notion"
 
     if "github_token" not in st.session_state:
         row = storage.get_github_token(email)
@@ -161,40 +174,33 @@ with st.sidebar:
         if st.session_state.get("github_token"):
             st.success(f"Connected as {st.session_state.github_user}")
             if st.button("Disconnect GitHub", disabled=busy):
-                if logged_in:
-                    storage.delete_github_token(email)
+                storage.delete_github_token(email)
                 st.session_state.pop("github_token", None)
                 st.session_state.pop("github_user", None)
+                st.session_state.pop("gh_auth_url", None)
                 st.rerun()
         else:
-            st.info("Connect your GitHub account.")
-
             if "gh_auth_url" not in st.session_state:
-                state = secrets.token_urlsafe(32)
-                storage.create_state(st.user.email if logged_in else None, state)
-                st.session_state.gh_auth_url = github_oauth.get_github_auth_url(state)
-                
+                new_state = secrets.token_urlsafe(32)
+                storage.create_state(email, new_state, "github")
+                st.session_state.gh_auth_url = github_oauth.get_github_auth_url(new_state)
             st.link_button("Connect to GitHub", st.session_state.gh_auth_url, disabled=busy)
         st.text_input("GitHub repo", key="gh_repo", disabled=busy)
-    
+
         st.divider()
         st.subheader("Notion")
-        if st.session_state.get("notion_token"):
-            st.success(f"Connected as {st.session_state.github_user}")
+        if st.session_state.get("notion_workspace"):
+            st.success(f"Connected: {st.session_state.notion_workspace}")
             if st.button("Disconnect Notion", disabled=busy):
-                if logged_in:
-                    storage.delete_notion_token(email)
-                st.session_state.pop("notion_token", None)
-                st.session_state.pop("notion_user", None)
+                storage.delete_notion_token(email)
+                st.session_state.pop("notion_workspace", None)
+                st.session_state.pop("notion_auth_url", None)
                 st.rerun()
         else:
-            st.info("Connect your Notion account.")
-
             if "notion_auth_url" not in st.session_state:
-                state = secrets.token_urlsafe(32)
-                storage.create_state(st.user.email if logged_in else None, state)
-                st.session_state.notion_auth_url = github_oauth.get_github_auth_url(state)
-                
+                new_state = secrets.token_urlsafe(32)
+                storage.create_state(email, new_state, "notion")
+                st.session_state.notion_auth_url = notion_oauth.get_notion_auth_url(new_state)
             st.link_button("Connect to Notion", st.session_state.notion_auth_url, disabled=busy)
 
 pg.run()
