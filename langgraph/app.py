@@ -185,7 +185,31 @@ with st.sidebar:
                 storage.create_state(email, new_state, "github")
                 st.session_state.gh_auth_url = github_oauth.get_github_auth_url(new_state)
             st.link_button("Connect to GitHub", st.session_state.gh_auth_url, disabled=busy)
-        st.text_input("GitHub repo", key="gh_repo", disabled=busy)
+        
+        if st.session_state.get("github_token"):
+            token = st.session_state.github_token
+
+            try:
+                repos = github_oauth.list_repositories(token)
+            except Exception:
+                repos = []
+                st.caption("Could not load repositories.")
+
+            repo = st.selectbox(
+                "GitHub repo", options=repos, index=None,
+                placeholder="Choose a repository",
+                key="gh_repo", disabled=busy,
+            )
+
+            if repo:
+                try:
+                    files = github_oauth.list_files(email, token, repo)
+                    st.multiselect(
+                        "Files the agent must NOT read", options=files,
+                        key=f"blocked_{repo}", disabled=busy,
+                    )
+                except Exception as exc:
+                    st.caption(f"Could not load files: {type(exc).__name__}: {exc}")
 
         st.divider()
         st.subheader("Notion")

@@ -86,7 +86,8 @@ def initial_state():
         "planner_state": schemas.PlannerState(),
         "tracking_state": schemas.TrackingState(),
         "github_repo": "",
-        "email": ""
+        "email": "",
+        "blocked_files": [],
     }
 
 def init_session():
@@ -153,11 +154,12 @@ def run_turn(user_text):
     """Runs the graph for one user message, appends the reply to the chat and saves it (logged-in users)."""
     turn_no = len(st.session_state.trace) + 1
 
-    state = dict(st.session_state.graph_state)          # copy: the stored state changes only on success
+    state = dict(st.session_state.graph_state)
     state["messages"] = list(state.get("messages", [])) + [{"role": "user", "content": user_text}]    
     state["github_repo"] = st.session_state.gh_repo
     state["email"] = st.user.email if st.user.is_logged_in else None
-
+    state["blocked_files"] = st.session_state.get(f"blocked_{state["github_repo"]}", [])
+ 
     events, final = [], None
     tee = Tee(sys.stdout)
     try:

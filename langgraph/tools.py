@@ -4,6 +4,7 @@ import schemas
 import geocoder
 import requests
 import storage
+import github_oauth
 import streamlit as st
 from   langchain_core.tools import tool
 from   langgraph.types      import Command
@@ -22,6 +23,7 @@ def user_location():
 @tool
 def get_commit_messages(runtime: ToolRuntime):
     """Fetch the list of commits (message and SHA) from the user's GitHub repository."""
+    print(f'----TOOL get_commit_messages was called')
     state = runtime.state
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
@@ -68,6 +70,7 @@ def get_commit_messages(runtime: ToolRuntime):
 @tool
 def get_commit_diff(runtime: ToolRuntime):
     """Fetch the code changes between two commits of the user's GitHub repository."""
+    print(f'----TOOL get_commit_diff was called')
     state = runtime.state
     prompt = state["messages"][-1]
     email = state.get("email")
@@ -93,7 +96,7 @@ def get_commit_diff(runtime: ToolRuntime):
             f'https://api.github.com/repos/{gh_data["github_login"]}/{repo}/compare/{shas.base_sha}...{shas.head_sha}',
             headers={
                 "Authorization": f"Bearer {gh_data['access_token']}",
-                "Accept": "application/vnd.github.diff",
+                "Accept": "application/vnd.github+json",
             },
             timeout=30,
         )
@@ -104,11 +107,28 @@ def get_commit_diff(runtime: ToolRuntime):
         elif response.status_code != 200:
             text = f"ERROR {response.status_code}: {response.text[:300]}"
         else:
-            update["tracking_state"] = state["tracking_state"].model_copy(
-                update={"last_diff": response.text[:20000]}
-            )
-            text = "get_commit_diff tool was called"
+            blocked = [block.lower() for block in state.get("blocked_files", [])]
+            visible = [
+                f for f in response.json()["files"]
+                if f["filename"].lower() not in blocked
+                and (f.get("previous_filename") or "").lower() not in blocked
+            ]
+            diff = "\n\n".join(
+                f"--- Files: {f['filename']} ({f['status']})\n{f.get('patch', '[no textual patch]')}"
+                for f in visible
+            )[:20000]
+            if blocked:
+                diff = f"[Files blocked by the user: {', '.join(blocked)}]\n\n" + diff
+            diff = diff[:20000]
+            print(f"----DIFF {diff}")
+            update["tracking_state"] = state["tracking_state"].model_copy(update={"last_diff": diff})
+            text = f"get_commit_diff done: {len(visible)} file(s) in the diff, saved to state."
+            if blocked:
+                text += f" Blocked by the user and excluded: {', '.join(blocked)}. The result is final, do not call get_commit_diff again for these commits."
+            if not visible:
+                text += " There are no readable changes. Tell the user what happened."
 
+    print(f"----TEXT {text}")
     update["messages"] = [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
     return Command(update=update)
 
@@ -172,6 +192,77 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
         "planner_state": new_plan,
         "messages": [ToolMessage(content=f"modify_tasks_status tool was called: {summary}", tool_call_id=runtime.tool_call_id)],
     })
+
+@tool
+def list_repo_files(runtime: ToolRuntime):
+    """List paths of files in the user's GitHub repository that you are allowed to read."""
+    print(f'----TOOL list_repo_files was called')   
+    state = runtime.state
+    email = state.get("email")
+    gh_data = storage.get_github_token(email) if email else None
+    repo = state.get("github_repo")
+
+    if not gh_data:
+        text = "ERROR: GitHub is not connected. Ask the user to log in with Google and connect GitHub in the sidebar."
+    elif not repo:
+        text = "ERROR: GitHub repo is not set. Ask the user to choose it in the sidebar."
+    else:
+        try:
+            files = github_oauth.list_files(email, gh_data["access_token"], repo)
+            blocked = state.get("blocked_files", [])
+            print(f"----BLOCKED files {blocked}")
+            text = "\n".join(f for f in files if f not in blocked)
+        except requests.HTTPError as exc:
+            if exc.response.status_code == 401:
+                storage.delete_github_token(email)
+                text = "ERROR: GitHub token expired or was revoked. Tell the user to reconnect GitHub in the sidebar."
+            else:
+                text = f"ERROR {exc.response.status_code}: {exc.response.text[:300]}"
+    print(f"----FILES {text}")
+    return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+
+@tool
+def read_repo_file(path: str, runtime: ToolRuntime):
+    """Read a text file from the user's GitHub repository by its path (as returned by list_repo_files)."""
+    print(f'----TOOL read_repo_file was called')  
+    state = runtime.state
+    email = state.get("email")
+    gh_data = storage.get_github_token(email) if email else None
+    repo = state.get("github_repo")
+    path = path.strip("/")
+    print(f"----PATH {path}")
+    blocked = [b.lower() for b in state.get("blocked_files", [])]
+    print(f"----BLOCKED files {blocked}")
+
+    if not gh_data:
+        text = "ERROR: GitHub is not connected. Ask the user to log in with Google and connect GitHub in the sidebar."
+    elif not repo:
+        text = "ERROR: GitHub repo is not set. Ask the user to choose it in the sidebar."
+    elif path.lower() in blocked:
+        text = f"ERROR: Access to '{path}' is not allowed by the user. Do not retry; tell the user."
+    else:
+        response = requests.get(
+            f"https://api.github.com/repos/{gh_data['github_login']}/{repo}/contents/{path}",
+            headers={
+                "Authorization": f"Bearer {gh_data['access_token']}",
+                "Accept": "application/vnd.github.raw+json",
+                "X-GitHub-Api-Version": "2026-03-10",
+            },
+            timeout=15,
+        )
+        if response.status_code == 401:
+            storage.delete_github_token(email)
+            text = "ERROR: GitHub token expired or was revoked. Tell the user to reconnect GitHub in the sidebar."
+        elif response.status_code == 404:
+            text = f"ERROR: File '{path}' not found."
+        elif response.status_code != 200:
+            text = f"ERROR {response.status_code}: {response.text[:300]}"
+        elif b"\x00" in response.content[:2000]:
+            text = f"ERROR: '{path}' is a binary file and cannot be read."
+        else:
+            text = response.text[:15000]
+
+    return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
 
 @tool
 def create_notion_report(runtime: ToolRuntime):

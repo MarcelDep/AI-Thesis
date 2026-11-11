@@ -2,6 +2,7 @@ import os
 import requests
 from urllib.parse import urlencode
 from dotenv import load_dotenv
+import storage
 
 load_dotenv()
 
@@ -58,3 +59,32 @@ def user_info(token: str):
     response.raise_for_status()
 
     return response.json()
+
+def list_repositories(token: str):
+    response = requests.get(
+        "https://api.github.com/user/repos",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2026-03-10",
+        },
+        timeout=15
+    )
+    json_responses = response.json()
+    list_of_repos = [json_responses[repo_id]["name"] for repo_id in range(len(json_responses))]
+    return list_of_repos
+
+def list_files(email: str, token: str, repo: str):
+    gh_data = storage.get_github_token(email) if email else None
+    response = requests.get(
+        f"https://api.github.com/repos/{gh_data['github_login']}/{repo}/git/trees/HEAD",
+        params={"recursive": "1"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2026-03-10",
+        },
+        timeout=15
+    )
+    response.raise_for_status()
+    return [item["path"] for item in response.json()["tree"] if item["type"] == "blob"]

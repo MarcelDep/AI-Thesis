@@ -12,7 +12,7 @@ thread_config = {"configurable": {"thread_id": "1"}}
 
 interview_agent_tools = [tools.user_location, tools.create_notion_report]
 planner_agent_tools = [tools.user_location, tools.create_notion_report]
-tracking_agent_tools = [tools.get_commit_messages, tools.get_commit_diff, tools.modify_tasks_status, tools.create_notion_report]
+tracking_agent_tools = [tools.get_commit_messages, tools.get_commit_diff, tools.modify_tasks_status, tools.create_notion_report, tools.list_repo_files, tools.read_repo_file]
 
 llm = config.llm
 

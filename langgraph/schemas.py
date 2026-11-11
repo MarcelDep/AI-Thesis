@@ -127,3 +127,4 @@ class State(AgentState):
     tracking_state: TrackingState
     github_repo: str = ""
     email: str = ""
+    blocked_files: list[str]
