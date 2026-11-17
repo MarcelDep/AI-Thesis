@@ -36,11 +36,11 @@ if code or oauth_error:
     if oauth_error:
         st.error(f"Authorization failed: {oauth_error}")
     elif not st.user.is_logged_in:
-        st.error("Zaloguj się przez Google i połącz konto ponownie.")
+        st.error("Log in with Google and connect your account again.")
     else:
         row = storage.pop_state(state) if state else None
         if not row or row["email"] != st.user.email:
-            st.error("Nieprawidłowy state. Spróbuj połączyć ponownie.")
+            st.error("Invalid state. Try connect again.")
         else:
             try:
                 if row["provider"] == "github":
