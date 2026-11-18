@@ -158,7 +158,7 @@ def run_turn(user_text):
     state["messages"] = list(state.get("messages", [])) + [{"role": "user", "content": user_text}]    
     state["github_repo"] = st.session_state.gh_repo
     state["email"] = st.user.email if st.user.is_logged_in else None
-    state["blocked_files"] = st.session_state.get(f"blocked_{state["github_repo"]}", [])
+    state["blocked_files"] = st.session_state.get(f"blocked_{state['github_repo']}", [])
  
     events, final = [], None
     tee = Tee(sys.stdout)

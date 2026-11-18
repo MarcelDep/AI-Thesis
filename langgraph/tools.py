@@ -289,7 +289,7 @@ def create_notion_report(runtime: ToolRuntime):
             )},
         ])
 
-        print(f"----RESPONSE {report.content[0]["text"]}")
+        print(f"----RESPONSE {report.content[0]['text']}")
 
         response = requests.post(
             "https://api.notion.com/v1/pages",
