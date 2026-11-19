@@ -156,7 +156,7 @@ class PlannerAgent(Agent):
             )
 
     def extract_state(self, state: schemas.State):
-        generated_answer = state["messages"][-1]
+        generated_answer = state["planner_messages"][-1]
         print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
         prompt = state["messages"][-2]
         extract_llm = llm.with_structured_output(schemas.PlannerExtraction)
@@ -203,7 +203,7 @@ class TrackingAgent(Agent):
     def extract_state(self, state: schemas.State,):
         print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
         prompt = state["messages"][-1]
-        generated_answer = state["messages"][-1]
+        generated_answer = state["tracking_messages"][-1]
         extract_llm = llm.with_structured_output(schemas.TrackingExtraction)
 
         response = extract_llm.invoke([
