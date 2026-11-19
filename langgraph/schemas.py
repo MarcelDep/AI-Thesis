@@ -116,6 +116,9 @@ class TaskStatusUpdate(BaseModel):
 class TaskStatusUpdates(BaseModel):
     updates: list[TaskStatusUpdate] = Field([], description="Only tasks you are sure about. Empty list if none.")
 
+class PickPreviousPlan(BaseModel):
+    plan_id: int = Field(..., description="ID of the archived plan to load, taken from the list of archived plans")
+
 # State
 class State(AgentState):
     messages: Annotated[list, add_messages]
@@ -134,3 +137,6 @@ class State(AgentState):
     email: str = ""
     blocked_files: list[str]
     thread_id: str
+    previous_plans: list[tuple[int, PlannerState]]
+    reply: str
+    restored: bool

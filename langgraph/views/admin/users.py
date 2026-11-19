@@ -120,6 +120,10 @@ if users_data:
             st.error("You can't remove last admin!")
 
         else:
+            supabase.table("oauth_states").delete().eq(
+                "email", selected_email
+            ).execute()
+
             supabase.table("conversations").delete().eq(
                 "user_email", selected_email
             ).execute()

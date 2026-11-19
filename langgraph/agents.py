@@ -11,7 +11,7 @@ from langchain.messages import AIMessage, HumanMessage, SystemMessage
 thread_config = {"configurable": {"thread_id": "1"}}
 
 interview_agent_tools = [tools.user_location, tools.create_notion_report]
-planner_agent_tools = [tools.user_location, tools.create_notion_report]
+planner_agent_tools = [tools.user_location, tools.create_notion_report, tools.get_previous_plan]
 tracking_agent_tools = [tools.get_commit_messages, tools.get_commit_diff, tools.modify_tasks_status, tools.create_notion_report, tools.list_repo_files, tools.read_repo_file]
 
 llm = config.llm
@@ -42,6 +42,7 @@ class Agent():
         print(f"----RESULT {result.get('structured_response')}")
         structured_output = result.get("structured_response")
         response = {
+            "reply": structured_output.content,
             self.messages: [AIMessage(content=structured_output.content)],
             "update_state": structured_output.update_state,
         }
@@ -50,6 +51,14 @@ class Agent():
             for key in ["tracking_state", "planner_state"]:
                 if result[key] != state[key]:
                     response[key] = result[key]
+
+        if state["choosed_agent"] == "planner_agent":
+            response["planner_state"] = result.get(
+                "planner_state", state.get("planner_state")
+            )
+            response["previous_plans"] = result.get(
+                "previous_plans", state.get("previous_plans", [])
+            )
 
         return response
 
@@ -91,6 +100,7 @@ class InterviewAgent(Agent):
     def dynamic_system_prompt(request) -> str:
         interview_agent_state = request.state.get("interview_state")
         interview_messages = request.state.get("interview_messages")
+        interview_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("interview_messages", []))
         interview_summary = request.state.get("interview_conv_summary")
         system_prompt = config.LLM_CONFIG["interview_agent_instruction"] + f"""\n
         Your history of conversation with user: {interview_messages}
@@ -134,7 +144,7 @@ class PlannerAgent(Agent):
     def dynamic_system_prompt(request) -> str:
         interview_agent_state = request.state.get("interview_state")
         planner_agent_state = request.state.get("planner_state")
-        planner_messages = request.state.get("planner_messages")
+        planner_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("planner_messages", []))
         planner_summary = request.state.get("planner_conv_summary")
         system_prompt = config.LLM_CONFIG["planner_agent_instruction"] + f"""\n
         Information that interview agent gathered: {interview_agent_state}
@@ -158,19 +168,37 @@ class PlannerAgent(Agent):
     def extract_state(self, state: schemas.State):
         generated_answer = state["planner_messages"][-1]
         print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
-        prompt = state["messages"][-2]
+        prompt = state["messages"][-1]
+        plan_in_state = state["planner_state"]
         extract_llm = llm.with_structured_output(schemas.PlannerExtraction)
 
         response = extract_llm.invoke([
             {
                 "role": "system",
-                "content": f"You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."
+                "content": f"You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields. If user ask about modification of specific plan then remember to change in state only this part of plan and to keep the rest unchanged"
             },
-            {"role": "user", "content": f"CURRENT PLANNER STATE: {state['planner_state']}. Agent answer you're supposed to extract info form - {generated_answer}."}
+            {"role": "user", "content": f"PROMPT {prompt}. CURRENT PLAN IN STATE: {plan_in_state}. Agent answer you're supposed to extract info form - {generated_answer.content}."}
         ])
 
-        print(f"----EXTRACTION of {state['choosed_agent']} state: {response.model_dump()}")
-        return {"planner_state": schemas.PlannerState(general_plan=response.general_plan, specific_plan=response.specific_plan)}
+        print(f"----EXTRACTION {response}")
+
+        replaced = AIMessage(
+            content="Plan was modified - the newest version was saved to state. The previous one was archived.",
+            id=generated_answer.id,
+        )
+
+        previous_plans = list(state.get("previous_plans", []))
+
+        next_id = max((plan_id for plan_id, _ in previous_plans), default=-1) + 1
+
+        previous_plans.append((next_id, response))
+        previous_plans = previous_plans[-10:]
+        
+        return {
+            "planner_state": schemas.PlannerState(general_plan=response.general_plan, specific_plan=response.specific_plan),
+            "previous_plans": previous_plans,
+            "planner_messages": [replaced],
+            }
 
 class TrackingAgent(Agent):
     messages = "tracking_messages"
@@ -178,7 +206,7 @@ class TrackingAgent(Agent):
     @dynamic_prompt
     def dynamic_system_prompt(request) -> str:
         planner_agent_state = request.state.get("planner_state")
-        tracking_messages = request.state.get("tracking_messages")
+        tracking_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("tracking_messages", []))
         tracking_state = request.state.get("tracking_state")
         tracking_summary = request.state.get("tracking_conv_summary")
         system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"""\n

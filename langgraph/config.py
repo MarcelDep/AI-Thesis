@@ -40,6 +40,20 @@ router_info = {
 }
 
 additional_router_info = f'Only switch to other agents from interview_agent when ALL of the fields in interview_state are non-empty strings: goal, technologies, deadline, working_style, requirements. If any of these fields are empty string "", keep using interview_agent regardless of what the conversation suggests. Do not infer that information is gathered from conversation text alone — check the actual state fields.'
+additional_planner_info = """
+If the user asks about details of the general or specific plan,
+set update_state=True when the plan state needs to be modified.
+
+If the user asks to restore, revert to, load, or return to a previous
+version of the plan, you MUST call get_previous_plan.
+
+You MUST NOT generate, reconstruct, or modify a previous plan yourself.
+Always call get_previous_plan BEFORE attempting to generate or modify
+any plan in response to a restoration request.
+
+The archived plans available through get_previous_plan are the
+single source of truth for previous versions.
+"""
 additional_interview_agent_into = f"Once all required information is collected, complete your response."
 
 LLM_CONFIG = {
@@ -48,7 +62,7 @@ LLM_CONFIG = {
     "max_output_tokens": 2048,
     "router_instruction": f"{router_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {router_info['agent_duties']}. {additional_router_info}.",
     "interview_agent_instruction": f"{interview_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {interview_agent_info['agent_duties']}.",
-    "planner_agent_instruction": f"{planner_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {planner_agent_info['agent_duties']}.",
+    "planner_agent_instruction": f"{planner_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {planner_agent_info['agent_duties']}. {additional_planner_info}",
     "tracking_agent_instruction": f"{tracking_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {tracking_agent_info['agent_duties']}.",    
 }
 

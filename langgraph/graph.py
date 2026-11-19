@@ -10,6 +10,15 @@ interview = agents.InterviewAgent()
 planner   = agents.PlannerAgent()
 tracking  = agents.TrackingAgent()
 
+def route_planner(state):
+    if state.get("restored", False):
+        return "end"
+
+    if state.get("update_state", False):
+        return "planner_extraction"
+
+    return "end"
+
 graph_builder = StateGraph(State)
 
 graph_builder.add_node("router", agents.router)
@@ -35,8 +44,11 @@ graph_builder.add_conditional_edges(
 )
 graph_builder.add_conditional_edges(
     "planner_agent",
-    lambda state: state.get("update_state"),
-    {True: "planner_extraction", False: END}
+    route_planner,
+    {
+        "end": END,
+        "planner_extraction": "planner_extraction",
+    }
 )
 graph_builder.add_conditional_edges(
     "tracking_agent",

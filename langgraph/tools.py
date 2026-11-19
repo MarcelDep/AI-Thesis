@@ -21,6 +21,58 @@ def user_location():
     return f"DONT CALL user_location tool output: the user is in city: {location.city}, country: {location.country}."
 
 @tool
+def get_previous_plan(runtime: ToolRuntime):
+    """Load an archived version of the project plan into context and make it the current plan. The current plan is archived."""
+    print(f'----TOOL get_previous_plan was called')
+    state = runtime.state
+    plans = list(state.get("previous_plans", []))
+    current_plan = state.get("planner_state")
+    prompt = state.get("messages")[-1]
+
+    print(f"----ARCHIVED PLANS {plans}")
+
+    if not plans:
+        return Command(update={"messages": [ToolMessage(
+            content="There are no archived plans.", tool_call_id=runtime.tool_call_id)]})
+
+    picker = llm.with_structured_output(schemas.PickPreviousPlan)
+    result = picker.invoke([
+        {"role": "system", "content": (f'''
+            You are part of get_previous_plan tool. You will see last 10 archived plan versions. 
+            Agent decided to load previous version. Based on conversation history you have to 
+            choose which archived plan version to load to context.
+            LAST 10 PLANS: {plans}
+            '''
+        )},
+        {"role": "user", "content": f"PROMPT {prompt} CONVERSATION: {state['planner_messages']}"},
+    ])
+    plan_id = result.plan_id
+    plan_to_load = next(((pid, plan) for pid, plan in plans if pid == plan_id), None)
+    print(f"Restored plan no. {plan_id}")
+
+    if plan_to_load is None:
+        return Command(update={"messages": [ToolMessage(
+            content=f"ERROR: there is no archived plan with ID {plan_id}.",
+            tool_call_id=runtime.tool_call_id)]})
+
+    print(f"Plans before restoring {plans}")
+
+    _, plan_content = plan_to_load
+    previous_plans = [(pid, plan) for pid, plan in plans if pid != plan_id]
+    previous_plans.append(plan_to_load)
+
+    print(f"Plans before restoring {previous_plans}")
+
+    return Command(update={
+        "planner_state": plan_content,
+        "previous_plans": previous_plans,
+        "restored": True,
+        "messages": [ToolMessage(
+            content=f"Archived plan {plan_id} was restored and is now the current plan: {plan_content}",
+            tool_call_id=runtime.tool_call_id)],
+    })
+
+@tool
 def get_commit_messages(runtime: ToolRuntime):
     """Fetch the list of commits (message and SHA) from the user's GitHub repository."""
     print(f'----TOOL get_commit_messages was called')

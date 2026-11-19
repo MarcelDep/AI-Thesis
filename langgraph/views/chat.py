@@ -9,6 +9,7 @@ st.title("Project Management Agent")
 # chat_input at page level, so it stays pinned to the bottom of the page
 prompt = st.chat_input("Type your message", disabled=st.session_state.busy)
 if prompt and not st.session_state.busy:
+    print(f'----USER PROMPT {prompt}')
     st.session_state.chat.append({"role": "user", "content": prompt})
     st.session_state.pending = prompt
     st.session_state.busy = True

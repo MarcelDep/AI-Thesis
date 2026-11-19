@@ -78,7 +78,12 @@ def current_email():
 def initial_state():
     return {
         "messages": [],
-        "conv_summary": [],
+        "interview_messages": [],
+        "planner_messages": [],
+        "tracking_messages": [],
+        "interview_conv_summary": [],
+        "planner_conv_summary": [],
+        "tracking_conv_summary": [],
         "choosed_agent": "",
         "update_state": False,
         "interview_state": schemas.InterviewState(),
@@ -88,6 +93,9 @@ def initial_state():
         "email": "",
         "blocked_files": [],
         "thread_id": str(uuid.uuid4()),
+        "previous_plans": [],
+        "reply": "",
+        "restored": False,
     }
 
 def init_session():
@@ -184,13 +192,7 @@ def run_turn(user_text):
         reply = "⚠️ Something went wrong. Details are on the **Agent trace** page."
     else:
         st.session_state.graph_state = final
-        agent_messages = {
-            "interview_agent": "interview_messages",
-            "planner_agent": "planner_messages",
-            "tracking_agent": "tracking_messages",
-        }
-        agent_key = agent_messages.get(final["choosed_agent"])
-        reply = message_text(final[agent_key][-1])
+        reply = final["reply"]
     st.session_state.chat.append({"role": "assistant", "content": reply})
 
     email = current_email()
