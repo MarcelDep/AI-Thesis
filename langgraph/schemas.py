@@ -119,7 +119,12 @@ class TaskStatusUpdates(BaseModel):
 # State
 class State(AgentState):
     messages: Annotated[list, add_messages]
-    conv_summary: Annotated[list, add_messages]
+    interview_messages: Annotated[list, add_messages]
+    planner_messages: Annotated[list, add_messages]
+    tracking_messages: Annotated[list, add_messages]
+    interview_conv_summary: Annotated[list, add_messages]
+    planner_conv_summary: Annotated[list, add_messages]
+    tracking_conv_summary: Annotated[list, add_messages]
     choosed_agent: str
     update_state: bool
     interview_state: InterviewState
@@ -128,3 +133,4 @@ class State(AgentState):
     github_repo: str = ""
     email: str = ""
     blocked_files: list[str]
+    thread_id: str

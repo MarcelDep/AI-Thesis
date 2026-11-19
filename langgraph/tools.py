@@ -25,6 +25,8 @@ def get_commit_messages(runtime: ToolRuntime):
     """Fetch the list of commits (message and SHA) from the user's GitHub repository."""
     print(f'----TOOL get_commit_messages was called')
     state = runtime.state
+    print("---- TOOL STATE KEYS:", state.keys())
+    print("---- TRACKING STATE:", state.get("tracking_state"))
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")

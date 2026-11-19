@@ -35,12 +35,14 @@ class Agent():
         prompt = state["messages"][-1]
         print(f'----AGENT {state["choosed_agent"]} will respond')
         result = self.agent.invoke(
-            {"messages": [prompt], **state,}, config=thread_config,
+            {**state, "messages": [{"role": "user", "content": prompt.content}],  self.messages: state.get(self.messages, []) + [prompt]},
+            config={"configurable": {"thread_id": state.get("thread_id", "default")}},
         )
-        print(f"----RESULT {result}")
+
+        print(f"----RESULT {result.get('structured_response')}")
         structured_output = result.get("structured_response")
         response = {
-            "messages": [AIMessage(content=structured_output.content)],
+            self.messages: [AIMessage(content=structured_output.content)],
             "update_state": structured_output.update_state,
         }
 
@@ -83,10 +85,20 @@ def router(state: schemas.State):
     return update
 
 class InterviewAgent(Agent):
+    messages = "interview_messages"
+    
     @dynamic_prompt
     def dynamic_system_prompt(request) -> str:
         interview_agent_state = request.state.get("interview_state")
-        system_prompt = config.LLM_CONFIG["interview_agent_instruction"] + f"\nInformation you've gathered by now: {interview_agent_state}.\nCurrent date:{date.today()}"
+        interview_messages = request.state.get("interview_messages")
+        interview_summary = request.state.get("interview_conv_summary")
+        system_prompt = config.LLM_CONFIG["interview_agent_instruction"] + f"""\n
+        Your history of conversation with user: {interview_messages}
+        Information you've gathered by now: {interview_agent_state}
+        Summary of previous messages with user: {interview_summary}
+        Current date: {date.today()}.
+        """
+        print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
 
     def __init__(self):
@@ -116,11 +128,21 @@ class InterviewAgent(Agent):
         return {"interview_state": schemas.InterviewState(**response.model_dump())}
 
 class PlannerAgent(Agent):
+    messages = "planner_messages"
+    
     @dynamic_prompt
     def dynamic_system_prompt(request) -> str:
         interview_agent_state = request.state.get("interview_state")
         planner_agent_state = request.state.get("planner_state")
-        system_prompt = config.LLM_CONFIG["planner_agent_instruction"] + f"\nInformation that interview agent gathered: {interview_agent_state}.\nPlans you've made by far: {planner_agent_state}.\nCurrent date:{date.today()}"
+        planner_messages = request.state.get("planner_messages")
+        planner_summary = request.state.get("planner_conv_summary")
+        system_prompt = config.LLM_CONFIG["planner_agent_instruction"] + f"""\n
+        Information that interview agent gathered: {interview_agent_state}
+        Your history of conversation with user: {planner_messages}
+        Plans you've made by far: {planner_agent_state}
+        Summary of previous messages with user: {planner_summary}
+        Current date:{date.today()}"""
+        print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
 
     def __init__(self):
@@ -134,7 +156,6 @@ class PlannerAgent(Agent):
             )
 
     def extract_state(self, state: schemas.State):
-        print(f"----MESSEGES: {state['messages']}")
         generated_answer = state["messages"][-1]
         print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
         prompt = state["messages"][-2]
@@ -152,10 +173,21 @@ class PlannerAgent(Agent):
         return {"planner_state": schemas.PlannerState(general_plan=response.general_plan, specific_plan=response.specific_plan)}
 
 class TrackingAgent(Agent):
+    messages = "tracking_messages"
+
     @dynamic_prompt
     def dynamic_system_prompt(request) -> str:
         planner_agent_state = request.state.get("planner_state")
-        system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"\nPlans that planner agent has made: {planner_agent_state}.\nCurrent date:{date.today()}"
+        tracking_messages = request.state.get("tracking_messages")
+        tracking_state = request.state.get("tracking_state")
+        tracking_summary = request.state.get("tracking_conv_summary")
+        system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"""\n
+        Your history of conversation with user: {tracking_messages}
+        Current plans made by planner agent: {planner_agent_state}.
+        Current tracking agetn state: {tracking_state}
+        Summary of previous messages with user: {tracking_summary} 
+        Current date:{date.today()}"""
+        print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
 
     def __init__(self):

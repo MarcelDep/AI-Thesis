@@ -1,9 +1,8 @@
 """Shared helpers for all pages. No Streamlit commands are executed at import time."""
 import contextlib
 import sys
-
 import streamlit as st
-
+import uuid
 import schemas
 import storage
 import graph as graph_module
@@ -88,6 +87,7 @@ def initial_state():
         "github_repo": "",
         "email": "",
         "blocked_files": [],
+        "thread_id": str(uuid.uuid4()),
     }
 
 def init_session():
@@ -184,7 +184,13 @@ def run_turn(user_text):
         reply = "⚠️ Something went wrong. Details are on the **Agent trace** page."
     else:
         st.session_state.graph_state = final
-        reply = message_text(final["messages"][-1])
+        agent_messages = {
+            "interview_agent": "interview_messages",
+            "planner_agent": "planner_messages",
+            "tracking_agent": "tracking_messages",
+        }
+        agent_key = agent_messages.get(final["choosed_agent"])
+        reply = message_text(final[agent_key][-1])
     st.session_state.chat.append({"role": "assistant", "content": reply})
 
     email = current_email()
