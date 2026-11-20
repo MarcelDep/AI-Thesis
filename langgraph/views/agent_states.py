@@ -67,7 +67,7 @@ def validate_statuses(tasks):
                 )
 
 
-def save_graph_state(interview, general, specific, tracking):
+def save_graph_state(interview, general, specific,):
     # Pracujemy na kopii, aby nie modyfikować stanu przed walidacją.
     state = copy.deepcopy(st.session_state.graph_state)
 
@@ -137,36 +137,6 @@ def save_graph_state(interview, general, specific, tracking):
         ]
 
         changes.append("Planner state")
-
-    # ---------------- Tracking ----------------
-
-    old_tracking = to_dict(state.get("tracking_state"))
-    new_tracking = schemas.TrackingState.model_validate(tracking)
-
-    if state_changed(old_tracking, new_tracking):
-        new_data = new_tracking.model_dump()
-
-        changed_fields = [
-            key
-            for key in new_data
-            if old_tracking.get(key) != new_data.get(key)
-        ]
-
-        state["tracking_state"] = new_tracking
-
-        state["tracking_messages"] = [
-            *state.get("tracking_messages", []),
-            HumanMessage(
-                content=(
-                    "The user manually modified the tracking state. "
-                    f"Changed fields: {', '.join(changed_fields)}. "
-                    "The updated state is authoritative."
-                )
-            ),
-        ]
-
-        changes.append("Tracking state")
-
     # Zapisujemy całość dopiero po poprawnej walidacji.
     if changes:
         st.session_state.graph_state = state
@@ -365,31 +335,23 @@ def render_tracking(state, version):
     commits = data.get("commits_msg_sha", [])
 
     if not commits and not data.get("last_diff"):
-        st.info("No commit data yet.")
+        st.info("No tracking data yet.")
         return data
 
     if commits:
         st.markdown("**Fetched commits**")
 
-        commits_df = pd.DataFrame(commits)
-
-        edited_commits = st.data_editor(
-            commits_df,
-            key=f"commits_editor_{version}",
+        st.dataframe(
+            pd.DataFrame(commits),
             use_container_width=True,
             hide_index=True,
-            disabled=["commit_sha"] if "commit_sha" in commits_df.columns else [],
-            num_rows="fixed",
         )
-
-        data["commits_msg_sha"] = edited_commits.to_dict("records")
 
     if data.get("last_diff"):
         with st.expander("Last fetched diff"):
             st.code(data["last_diff"], language="diff")
 
     return data
-
 
 # ==================================================
 # MAIN
@@ -430,7 +392,6 @@ if st.button(
             updated_interview,
             updated_general,
             updated_specific,
-            updated_tracking,
         )
 
         if changes:
