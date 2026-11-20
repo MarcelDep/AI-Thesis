@@ -11,8 +11,8 @@ from langgraph_sdk import get_client
 
 thread_config = {"configurable": {"thread_id": "1"}}
 
-interview_agent_tools = [tools.user_location, tools.create_notion_report]
-planner_agent_tools = [tools.user_location, tools.create_notion_report, tools.get_previous_plan]
+interview_agent_tools = [tools.create_notion_report]
+planner_agent_tools = [tools.create_notion_report, tools.get_previous_plan]
 tracking_agent_tools = [tools.get_commit_messages, tools.get_commit_diff, tools.modify_tasks_status, tools.create_notion_report, tools.list_repo_files, tools.read_repo_file]
 
 llm = config.llm
@@ -189,9 +189,7 @@ class PlannerAgent(Agent):
         )
 
         previous_plans = list(state.get("previous_plans", []))
-
         next_id = max((plan_id for plan_id, _ in previous_plans), default=-1) + 1
-
         previous_plans.append((next_id, response))
         previous_plans = previous_plans[-10:]
         
@@ -213,7 +211,6 @@ class TrackingAgent(Agent):
         system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"""\n
         Your history of conversation with user: {tracking_messages}
         Current plans made by planner agent: {planner_agent_state}.
-        Current tracking agetn state: {tracking_state}
         Summary of previous messages with user: {tracking_summary} 
         Current date:{date.today()}"""
         print(f"----SYSTEM PROMTP {system_prompt}")
@@ -228,23 +225,6 @@ class TrackingAgent(Agent):
             checkpointer=InMemorySaver(),
             state_schema=schemas.State,
             )
-
-    def extract_state(self, state: schemas.State,):
-        print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
-        prompt = state["messages"][-1]
-        generated_answer = state["tracking_messages"][-1]
-        extract_llm = llm.with_structured_output(schemas.TrackingExtraction)
-
-        response = extract_llm.invoke([
-            {
-                "role": "system",
-                "content": f"You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."
-            },
-            {"role": "user", "content": f"Agent answer and tool output (if empty - none tool was called) from which you're supposed to extract info form: AGENT ANSWER - {generated_answer} PROMPT - {prompt}"}
-        ])
-
-        print(f"----EXTRACTION of {state['choosed_agent']} state: {response.model_dump()}")
-        return {"tracking_state": state["tracking_state"].model_copy(update={"commits_msg_sha": response.commits_msg_sha})}
 
 def summarize(state: schemas.State) -> str:
     response = llm.invoke([

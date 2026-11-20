@@ -14,13 +14,6 @@ from   langchain.messages   import ToolMessage
 llm = config.llm
 
 @tool
-def user_location():
-    """Get the approximate location of the user."""
-    print(f'----TOOL user_location was called')
-    location = geocoder.ip('me')
-    return f"DONT CALL user_location tool output: the user is in city: {location.city}, country: {location.country}."
-
-@tool
 def get_previous_plan(runtime: ToolRuntime):
     """Load an archived version of the project plan into context and make it the current plan. The current plan is archived."""
     print(f'----TOOL get_previous_plan was called')
@@ -67,7 +60,7 @@ def get_previous_plan(runtime: ToolRuntime):
         "planner_state": plan_content,
         "previous_plans": previous_plans,
         "restored": True,
-        "messages": [ToolMessage(
+        "planner_messages": [ToolMessage(
             content=f"Archived plan {plan_id} was restored and is now the current plan: {plan_content}",
             tool_call_id=runtime.tool_call_id)],
     })
@@ -82,9 +75,9 @@ def get_commit_messages(runtime: ToolRuntime):
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
-    tracking = state["tracking_state"]
-    update = {}
-    
+    tracking_state = state["tracking_state"]
+    updated_tracking = "Couldn't get commits from user github"
+
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
     elif not repo:
@@ -115,11 +108,13 @@ def get_commit_messages(runtime: ToolRuntime):
                 )
                 for commit in response.json()
             ]
-            update["tracking_state"] = tracking.model_copy(update={"commits_msg_sha": commits_with_sha})
-            text = f"Commit messages resolved correctly: {commits_with_sha}"
+            updated_tracking = tracking_state.model_copy(update={"commits_msg_sha": commits_with_sha})
+            text = f"Commit messages resolved correctly. They are stored in state."
 
-    update["messages"] = [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
-    return Command(update=update)
+    return Command(update={
+        "tracking_state": updated_tracking,
+        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
+    })
 
 @tool
 def get_commit_diff(runtime: ToolRuntime):
@@ -130,7 +125,8 @@ def get_commit_diff(runtime: ToolRuntime):
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state["github_repo"]
-    update = {}
+    tracking_state = state["tracking_state"]
+    diff = "Couldn't gather diff from repo"
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
@@ -143,7 +139,7 @@ def get_commit_diff(runtime: ToolRuntime):
                 "role": "system",
                 "content": f"You're extraction agent. Other agent decided that it needs to get diff of two github commits. Based on conversation history, user prompt and list of commit messages pick base_sha and head_sha values. Both base_sha and head_sha are sha's of commits from list. Base sha is base commit and changes in head sha will be compared to base sha commit."
             },
-            {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {state['tracking_state']}"}
+            {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {tracking_state.commits_msg_sha}"}
         ])
 
         response = requests.get(
@@ -175,7 +171,7 @@ def get_commit_diff(runtime: ToolRuntime):
                 diff = f"[Files blocked by the user: {', '.join(blocked)}]\n\n" + diff
             diff = diff[:20000]
             print(f"----DIFF {diff}")
-            update["tracking_state"] = state["tracking_state"].model_copy(update={"last_diff": diff})
+            updated_tracking = tracking_state.model_copy(update={"last_diff": diff})
             text = f"get_commit_diff done: {len(visible)} file(s) in the diff, saved to state."
             if blocked:
                 text += f" Blocked by the user and excluded: {', '.join(blocked)}. The result is final, do not call get_commit_diff again for these commits."
@@ -183,8 +179,11 @@ def get_commit_diff(runtime: ToolRuntime):
                 text += " There are no readable changes. Tell the user what happened."
 
     print(f"----TEXT {text}")
-    update["messages"] = [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
-    return Command(update=update)
+
+    return Command(update={
+        "tracking_state": updated_tracking,
+        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
+    })
 
 @tool
 def modify_tasks_status(runtime: ToolRuntime) -> dict:
@@ -242,9 +241,17 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
     print(f"----SUMMARY {summary}")
     print(f"----NEW PLAN {new_plan}")
     print(f"----NEW PLAN TYPE {type(new_plan)}")
+
+    previous_plans = list(state.get("previous_plans", []))
+    next_id = max((plan_id for plan_id, _ in previous_plans), default=-1) + 1
+    previous_plans.append((next_id, new_plan))
+    previous_plans = previous_plans[-10:]
+
     return Command(update={
         "planner_state": new_plan,
-        "messages": [ToolMessage(content=f"modify_tasks_status tool was called: {summary}", tool_call_id=runtime.tool_call_id)],
+        "previous_plans": previous_plans,
+        "planner_messages": [ToolMessage(content=f"modify_tasks_status tool was called: {summary}", tool_call_id=runtime.tool_call_id)],
+        "tracking_messages": [ToolMessage(content=f"modify_tasks_status tool was called: {summary}", tool_call_id=runtime.tool_call_id)],
     })
 
 @tool
@@ -255,6 +262,9 @@ def list_repo_files(runtime: ToolRuntime):
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
+    tracking_state = state["tracking_state"]
+    list_of_files = []
+    updated_tracking = "Coulnd't list files in user repo"
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and connect GitHub in the sidebar."
@@ -265,7 +275,8 @@ def list_repo_files(runtime: ToolRuntime):
             files = github_oauth.list_files(email, gh_data["access_token"], repo)
             blocked = state.get("blocked_files", [])
             print(f"----BLOCKED files {blocked}")
-            text = "\n".join(f for f in files if f not in blocked)
+            list_of_files = [f for f in files if f not in blocked]
+            updated_tracking = tracking_state.model_copy(update={"list_of_files": list_of_files})
         except requests.HTTPError as exc:
             if exc.response.status_code == 401:
                 storage.delete_github_token(email)
@@ -273,7 +284,10 @@ def list_repo_files(runtime: ToolRuntime):
             else:
                 text = f"ERROR {exc.response.status_code}: {exc.response.text[:300]}"
     print(f"----FILES {text}")
-    return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+    return Command(update={
+        "tracking_state": updated_tracking,
+        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
+    })
 
 @tool
 def read_repo_file(path: str, runtime: ToolRuntime):
@@ -284,9 +298,11 @@ def read_repo_file(path: str, runtime: ToolRuntime):
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
     path = path.strip("/")
+    tracking_state = state["tracking_state"]
     print(f"----PATH {path}")
     blocked = [b.lower() for b in state.get("blocked_files", [])]
     print(f"----BLOCKED files {blocked}")
+    files = "Coulndn't retrive files from user github"
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and connect GitHub in the sidebar."
@@ -314,9 +330,14 @@ def read_repo_file(path: str, runtime: ToolRuntime):
         elif b"\x00" in response.content[:2000]:
             text = f"ERROR: '{path}' is a binary file and cannot be read."
         else:
-            text = response.text[:15000]
+            text = "Sucessfully restored files from user github"
+            files = response.text[:15000]
+            updated_tracking = tracking_state.model_copy(update={"files": files})
 
-    return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+    return Command(update={
+        "tracking_state": updated_tracking,
+        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
+    })
 
 @tool
 def create_notion_report(runtime: ToolRuntime):
@@ -365,4 +386,10 @@ def create_notion_report(runtime: ToolRuntime):
         else:
             text = f"Notion report created: {response.json().get('url')}"
 
-    return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+    match case state.get("choosed_agent"):
+        case "interview_agent":
+            return Command(update={"interview_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+        case "planner_agent":
+            return Command(update={"planner_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+        case "tracking_agent":
+            return Command(update={"tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})

@@ -44,8 +44,11 @@ class PlannerState(BaseModel):
     specific_plan: list[SpecificTask] = []
 
 class TrackingState(BaseModel):
+    no_of_commits: int = 0
     last_diff: str = ""
     commits_msg_sha: list[CommitsMsgSha] = []
+    files: str = ""
+    list_of_files: list = []
 
 class TrackingShaExtraction(BaseModel):
     base_sha: Optional[str] = None
