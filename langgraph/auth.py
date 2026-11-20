@@ -19,7 +19,6 @@ def get_user_role():
 
     return response.data[0]["role"]
 
-
 def require_role(required_role):
     role = get_user_role()
 

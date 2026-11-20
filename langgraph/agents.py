@@ -7,6 +7,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langchain.agents.middleware import dynamic_prompt, ModelRequest
 from langchain.agents.structured_output import ToolStrategy
 from langchain.messages import AIMessage, HumanMessage, SystemMessage
+from langgraph_sdk import get_client
 
 thread_config = {"configurable": {"thread_id": "1"}}
 
