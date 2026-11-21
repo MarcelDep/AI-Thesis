@@ -54,7 +54,7 @@ def get_previous_plan(runtime: ToolRuntime):
     previous_plans = [(pid, plan) for pid, plan in plans if pid != plan_id]
     previous_plans.append(plan_to_load)
 
-    print(f"Plans before restoring {previous_plans}")
+    print(f"Plans after restoring {previous_plans}")
 
     return Command(update={
         "messages": [ToolMessage(content=f"Successfully restored archived plan {plan_id}", tool_call_id=runtime.tool_call_id,)],
