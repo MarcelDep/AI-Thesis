@@ -9,7 +9,7 @@ import streamlit as st
 from   langchain_core.tools import tool
 from   langgraph.types      import Command
 from   langchain.tools      import ToolRuntime
-from   langchain.messages   import ToolMessage
+from   langchain.messages   import ToolMessage, HumanMessage
 
 llm = config.llm
 
@@ -57,12 +57,10 @@ def get_previous_plan(runtime: ToolRuntime):
     print(f"Plans before restoring {previous_plans}")
 
     return Command(update={
+        "messages": [ToolMessage(content=f"Successfully restored archived plan {plan_id}", tool_call_id=runtime.tool_call_id,)],
         "planner_state": plan_content,
         "previous_plans": previous_plans,
         "restored": True,
-        "planner_messages": [ToolMessage(
-            content=f"Archived plan {plan_id} was restored and is now the current plan: {plan_content}",
-            tool_call_id=runtime.tool_call_id)],
     })
 
 @tool
@@ -76,7 +74,6 @@ def get_commit_messages(runtime: ToolRuntime):
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
     tracking_state = state["tracking_state"]
-    updated_tracking = "Couldn't get commits from user github"
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
@@ -108,12 +105,13 @@ def get_commit_messages(runtime: ToolRuntime):
                 )
                 for commit in response.json()
             ]
-            updated_tracking = tracking_state.model_copy(update={"commits_msg_sha": commits_with_sha})
-            text = f"Commit messages resolved correctly. They are stored in state."
-
+            return Command(update={
+                "messages": [ToolMessage(content=f"Successfully fetched {len(commits_with_sha)} commits.",tool_call_id=runtime.tool_call_id,)],
+                "tracking_state": updated_tracking,})
     return Command(update={
-        "tracking_state": updated_tracking,
-        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
+        "messages": [
+            ToolMessage(content=text, tool_call_id=runtime.tool_call_id)
+        ]
     })
 
 @tool
@@ -126,13 +124,22 @@ def get_commit_diff(runtime: ToolRuntime):
     gh_data = storage.get_github_token(email) if email else None
     repo = state["github_repo"]
     tracking_state = state["tracking_state"]
-    diff = "Couldn't gather diff from repo"
+    diff = None
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
     elif not repo:
         text = "ERROR: GitHub repo is not set. Ask the user to fill it in the sidebar."
     else:
+        if not tracking_state.commits_msg_sha:
+            return Command(update={
+                "messages": [
+                    ToolMessage(
+                        content="ERROR: No commit data available. Call get_commit_messages first.",
+                        tool_call_id=runtime.tool_call_id
+                    )
+                ]
+            })
         extract_llm = llm.with_structured_output(schemas.TrackingShaExtraction)
         shas = extract_llm.invoke([
             {
@@ -178,12 +185,14 @@ def get_commit_diff(runtime: ToolRuntime):
             if not visible:
                 text += " There are no readable changes. Tell the user what happened."
 
-    print(f"----TEXT {text}")
+    if diff is None:
+        return Command(update={
+            "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
+        })
 
     return Command(update={
-        "tracking_state": updated_tracking,
-        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
-    })
+        "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
+        "tracking_state": updated_tracking,})
 
 @tool
 def modify_tasks_status(runtime: ToolRuntime) -> dict:
@@ -248,10 +257,10 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
     previous_plans = previous_plans[-10:]
 
     return Command(update={
+        "messages": [ToolMessage(content=summary, tool_call_id=runtime.tool_call_id,)],
         "planner_state": new_plan,
         "previous_plans": previous_plans,
-        "planner_messages": [ToolMessage(content=f"modify_tasks_status tool was called: {summary}", tool_call_id=runtime.tool_call_id)],
-        "tracking_messages": [ToolMessage(content=f"modify_tasks_status tool was called: {summary}", tool_call_id=runtime.tool_call_id)],
+        "planner_messages": [HumanMessage(content=f"Tracking agent updated task statuses: {summary}")],
     })
 
 @tool
@@ -263,8 +272,7 @@ def list_repo_files(runtime: ToolRuntime):
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
     tracking_state = state["tracking_state"]
-    list_of_files = []
-    updated_tracking = "Coulnd't list files in user repo"
+    list_of_files = None
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and connect GitHub in the sidebar."
@@ -276,17 +284,24 @@ def list_repo_files(runtime: ToolRuntime):
             blocked = state.get("blocked_files", [])
             print(f"----BLOCKED files {blocked}")
             list_of_files = [f for f in files if f not in blocked]
-            updated_tracking = tracking_state.model_copy(update={"list_of_files": list_of_files})
+            text = f"Successfully listed {len(list_of_files)} repository files."
         except requests.HTTPError as exc:
             if exc.response.status_code == 401:
                 storage.delete_github_token(email)
                 text = "ERROR: GitHub token expired or was revoked. Tell the user to reconnect GitHub in the sidebar."
             else:
                 text = f"ERROR {exc.response.status_code}: {exc.response.text[:300]}"
-    print(f"----FILES {text}")
+
+    if list_of_files is None:
+        return Command(update={
+            "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
+        })
+
+    updated_tracking = tracking_state.model_copy(update={"list_files": list_of_files})
+
     return Command(update={
+        "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
         "tracking_state": updated_tracking,
-        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
     })
 
 @tool
@@ -302,7 +317,7 @@ def read_repo_file(path: str, runtime: ToolRuntime):
     print(f"----PATH {path}")
     blocked = [b.lower() for b in state.get("blocked_files", [])]
     print(f"----BLOCKED files {blocked}")
-    files = "Coulndn't retrive files from user github"
+    files = None
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and connect GitHub in the sidebar."
@@ -332,12 +347,16 @@ def read_repo_file(path: str, runtime: ToolRuntime):
         else:
             text = "Sucessfully restored files from user github"
             files = response.text[:15000]
-            updated_tracking = tracking_state.model_copy(update={"files": files})
+    if files is None:
+        return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+
+    updated_tracking = tracking_state.model_copy(
+        update={"files": files}
+    )
 
     return Command(update={
-        "tracking_state": updated_tracking,
-        "tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
-    })
+        "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
+        "tracking_state": updated_tracking,})
 
 @tool
 def create_notion_report(runtime: ToolRuntime):
@@ -385,11 +404,5 @@ def create_notion_report(runtime: ToolRuntime):
             text = f"ERROR {response.status_code}: {response.json().get('message')}"
         else:
             text = f"Notion report created: {response.json().get('url')}"
-
-    match case state.get("choosed_agent"):
-        case "interview_agent":
-            return Command(update={"interview_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
-        case "planner_agent":
-            return Command(update={"planner_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
-        case "tracking_agent":
-            return Command(update={"tracking_messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
+    
+    return text
