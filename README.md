@@ -25,3 +25,5 @@ Python, LangGraph / LangChain, Gemini API, Streamlit, GitHub API.
 
 Ograniczenia
 Jedynym źródłem informacji o postępie jest repozytorium GitHub, a jakość statusów zależy od komunikatów commitów i od modelu językowego. Aplikacja jest prototypem demonstracyjnym.
+
+smalxic
