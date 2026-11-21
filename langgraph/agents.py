@@ -49,17 +49,13 @@ class Agent():
         }
 
         if state["choosed_agent"] == "tracking_agent":
-            for key in ["tracking_state", "planner_state"]:
-                if result[key] != state[key]:
-                    response[key] = result[key]
+            response["tracking_state"] = result.get("tracking_state", state.get("tracking_state"))
+            response["planner_state"] = result.get("planner_state", state.get("planner_state"))
 
         if state["choosed_agent"] == "planner_agent":
-            response["planner_state"] = result.get(
-                "planner_state", state.get("planner_state")
-            )
-            response["previous_plans"] = result.get(
-                "previous_plans", state.get("previous_plans", [])
-            )
+            response["planner_state"] = result.get("planner_state", state.get("planner_state"))
+            response["previous_plans"] = result.get("previous_plans", state.get("previous_plans", []))
+            response["restored"] = result.get("restored", False)
 
         return response
 
@@ -118,7 +114,6 @@ class InterviewAgent(Agent):
             tools=interview_agent_tools,
             middleware=[self.dynamic_system_prompt],
             response_format=ToolStrategy(schemas.AgentResponse),
-            checkpointer=InMemorySaver(),
             state_schema=schemas.State,
         )
 
@@ -162,7 +157,6 @@ class PlannerAgent(Agent):
             tools=planner_agent_tools,
             middleware=[self.dynamic_system_prompt],
             response_format=ToolStrategy(schemas.AgentResponse),
-            checkpointer=InMemorySaver(),
             state_schema=schemas.State,
             )
 
@@ -222,7 +216,6 @@ class TrackingAgent(Agent):
             tools=tracking_agent_tools,
             middleware=[self.dynamic_system_prompt],
             response_format=ToolStrategy(schemas.AgentResponse),
-            checkpointer=InMemorySaver(),
             state_schema=schemas.State,
             )
 
