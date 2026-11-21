@@ -55,6 +55,7 @@ The archived plans available through get_previous_plan are the
 single source of truth for previous versions.
 """
 additional_interview_agent_into = f"Once all required information is collected, complete your response."
+additional_tracking_agent_info = f"Never invent file names, paths or file contents. Use only file paths returned by GitHub tools. If file content has not been retrieved, explicitly state that you have not read the file."
 
 LLM_CONFIG = {
     "model": "gemini-3.1-flash-lite",
@@ -63,7 +64,7 @@ LLM_CONFIG = {
     "router_instruction": f"{router_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {router_info['agent_duties']}. {additional_router_info}.",
     "interview_agent_instruction": f"{interview_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {interview_agent_info['agent_duties']}.",
     "planner_agent_instruction": f"{planner_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {planner_agent_info['agent_duties']}. {additional_planner_info}",
-    "tracking_agent_instruction": f"{tracking_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {tracking_agent_info['agent_duties']}.",    
+    "tracking_agent_instruction": f"{tracking_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {tracking_agent_info['agent_duties']}. {additional_tracking_agent_info}",    
 }
 
 llm = init_chat_model(

@@ -207,6 +207,16 @@ def get_github_token(email):
 def delete_github_token(email):
     supabase.table("github_tokens").delete().eq("email", email).execute()
 
+def delete_conversation(conv_id, email):
+    response = (
+        supabase.table("conversations")
+        .delete()
+        .eq("id", conv_id)
+        .eq("user_email", email)
+        .execute()
+    )
+    return bool(response.data)
+
 def save_notion_token(email, data):
     '''Saves Notion token pair (one row per user). Works for code exchange and refresh.'''
     payload = {
@@ -240,7 +250,6 @@ def get_unprocessed_github_events(repo):
     )
 
     return response.data
-
 
 def mark_github_event_processed(event_id):
     supabase.table("github_events").update({

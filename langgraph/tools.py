@@ -133,11 +133,6 @@ def get_commit_diff(runtime: ToolRuntime):
     tracking_state = state["tracking_state"]
     diff = None
 
-    print(">>> TOOL email:", repr(email), flush=True)
-    print(">>> TOOL repo:", repr(repo), flush=True)
-    print(">>> TOOL token exists:", bool(gh_data), flush=True)
-    print(">>> TOOL state keys:", list(state.keys()), flush=True)
-
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
     elif not repo:
@@ -185,13 +180,18 @@ def get_commit_diff(runtime: ToolRuntime):
             diff = "\n\n".join(
                 f"--- Files: {f['filename']} ({f['status']})\n{f.get('patch', '[no textual patch]')}"
                 for f in visible
-            )[:20000]
+            )
             if blocked:
                 diff = f"[Files blocked by the user: {', '.join(blocked)}]\n\n" + diff
-            diff = diff[:20000]
+
             print(f"----DIFF {diff}")
             updated_tracking = tracking_state.model_copy(update={"last_diff": diff})
-            text = f"get_commit_diff done: {len(visible)} file(s) in the diff, saved to state."
+            text = (
+                f"Successfully fetched diff for {len(visible)} files.\n\n"
+                f"CHANGED FILES:\n"
+                + "\n".join(f"- {f['filename']}" for f in visible)
+                + f"\n\nDIFF:\n{diff}"
+            )
             if blocked:
                 text += f" Blocked by the user and excluded: {', '.join(blocked)}. The result is final, do not call get_commit_diff again for these commits."
             if not visible:
@@ -235,13 +235,18 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
 
     updater = llm.with_structured_output(schemas.TaskStatusUpdates)
     result = updater.invoke([
-        {"role": "system", "content": ('''
+        {"role": "system", "content": (f'''
             You update task statuses. Each task line is: phase_id | task_id | name | current status.
             Based on the user prompt and/or commit messages and/or diff (one may be empty), return an update only for tasks
-            the evidence clearly shows are in_progress or done. Omit every task you are unsure about.'''
+            the evidence clearly shows are in_progress or done. Omit every task you are unsure about. Current tasks, commit msgs,
+            diff and files listed below are empty if tracking agent decided they are not relevant. Focus only on given info.
+            CURRENT TASKS: {tasks_text} 
+            COMMITS MESSAGES: {commits_text} 
+            DIFF OF TWO FILES: {tracking_state.last_diff} 
+            RETRIVED FILES: {tracking_state.files}'''
         )},
         {"role": "user", "content": (
-            f"USER PROMPT: {prompt} TASKS: {tasks_text} COMMITS: {commits_text} DIFF: {tracking_state.last_diff[:20000]}"
+            f"USER PROMPT: {prompt}"
         )},
     ])
 
@@ -296,7 +301,10 @@ def list_repo_files(runtime: ToolRuntime):
             blocked = state.get("blocked_files", [])
             print(f"----BLOCKED files {blocked}")
             list_of_files = [f for f in files if f not in blocked]
-            text = f"Successfully listed {len(list_of_files)} repository files."
+            text = (
+                f"Repository files ({len(list_of_files)}):\n"
+                + "\n".join(f"- {path}" for path in list_of_files)
+            )
         except requests.HTTPError as exc:
             if exc.response.status_code == 401:
                 storage.delete_github_token(email)
@@ -357,13 +365,25 @@ def read_repo_file(path: str, runtime: ToolRuntime):
         elif b"\x00" in response.content[:2000]:
             text = f"ERROR: '{path}' is a binary file and cannot be read."
         else:
-            text = "Sucessfully restored files from user github"
-            files = response.text[:15000]
+            files = response.text
+            text = (
+                f"FILE PATH: {path}\n"
+                f"FILE CONTENT:\n"
+                f"{files}\n"
+                f"END OF FILE: {path}"
+            )
     if files is None:
         return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
 
+    updated_files = (
+        tracking_state.files
+        + f"\n\n--- FILE: {path} ---\n"
+        + files
+        + f"\n--- END FILE: {path} ---"
+    )
+
     updated_tracking = tracking_state.model_copy(
-        update={"files": files}
+        update={"files": updated_files}
     )
 
     return Command(update={

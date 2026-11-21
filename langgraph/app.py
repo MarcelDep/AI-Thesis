@@ -135,6 +135,38 @@ else:
         "Details": details,
     })
 
+@st.dialog("Delete conversation")
+def confirm_delete_conversation(conv_id):
+    st.warning(
+        "Are you sure you want to delete this conversation? "
+        "This action cannot be undone."
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        if st.button("Cancel", use_container_width=True):
+            st.rerun()
+
+    with col2:
+        if st.button(
+            "Delete",
+            type="primary",
+            use_container_width=True,
+        ):
+            deleted = storage.delete_conversation(
+                conv_id,
+                ui.current_email(),
+            )
+
+            if deleted:
+                if st.session_state.conv_id == conv_id:
+                    ui.reset_conversation()
+
+                st.rerun()
+            else:
+                st.error("Could not delete conversation.")
+
 with st.sidebar:
     if logged_in:
         st.success(f"✅ Logged in as **{email}**")
@@ -157,15 +189,29 @@ with st.sidebar:
             for conv in conversations:
                 is_current = conv["id"] == st.session_state.conv_id
                 label = f"{conv['title']}  ·  {conv['updated_at'][:10]}"
-                if st.button(
-                    label,
-                    key=f"conv_{conv['id']}",
-                    type="primary" if is_current else "secondary",
-                    use_container_width=True,
-                    disabled=busy,
-                ):
-                    ui.load_conversation(conv["id"])
-                    st.rerun()
+
+                col1, col2 = st.columns([5, 1], gap="small")
+
+                with col1:
+                    if st.button(
+                        label,
+                        key=f"conv_{conv['id']}",
+                        type="primary" if is_current else "secondary",
+                        use_container_width=True,
+                        disabled=busy,
+                    ):
+                        ui.load_conversation(conv["id"])
+                        st.rerun()
+
+                with col2:
+                    if st.button(
+                        "🗑️",
+                        key=f"delete_{conv['id']}",
+                        help="Delete conversation",
+                        use_container_width=True,
+                        disabled=busy,
+                    ):
+                        confirm_delete_conversation(conv["id"])
 
     if not logged_in:
         st.caption("Log in to Google account to access GitHub and Notion tools")

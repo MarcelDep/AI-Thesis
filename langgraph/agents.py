@@ -34,6 +34,15 @@ def extract_interview_state(state: schemas.State) -> schemas.InterviewState:
 class Agent():
     def response(self, state: schemas.State):
         prompt = state["messages"][-1]
+        if state["choosed_agent"] == "tracking_agent":
+            state["tracking_state"] = state["tracking_state"].model_copy(
+                update={
+                    "commits_msg_sha": [],
+                    "last_diff": "",
+                    "files": "",
+                    "list_of_files": [],
+                }
+            ) 
         print(f'----AGENT {state["choosed_agent"]} will respond')
         result = self.agent.invoke(
             {**state, "messages": [{"role": "user", "content": prompt.content}],  self.messages: state.get(self.messages, []) + [prompt]},
@@ -202,11 +211,13 @@ class TrackingAgent(Agent):
         tracking_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("tracking_messages", []))
         tracking_state = request.state.get("tracking_state")
         tracking_summary = request.state.get("tracking_conv_summary")
+        list_of_files = request.state.get("list_of_files")
         system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"""\n
         Your history of conversation with user: {tracking_messages}
         Current plans made by planner agent: {planner_agent_state}.
         Summary of previous messages with user: {tracking_summary} 
-        Current date:{date.today()}"""
+        Current date:{date.today()}
+        List of files in user repo" {list_of_files}"""
         print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
 
