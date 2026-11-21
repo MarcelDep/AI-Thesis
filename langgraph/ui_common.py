@@ -6,6 +6,7 @@ import uuid
 import schemas
 import storage
 import graph as graph_module
+from langchain_core.messages import HumanMessage
 
 graph = graph_module.graph
 
@@ -96,6 +97,7 @@ def initial_state():
         "previous_plans": [],
         "reply": "",
         "restored": False,
+        "trigger_tracking": False
     }
 
 def init_session():
@@ -128,6 +130,7 @@ def reset_conversation():
     st.session_state.chat = []
     st.session_state.trace = []
     st.session_state.conv_id = None
+    st.session_state.gh_repo = None
     _clear_inner_agent_memory()
 
 
@@ -144,6 +147,7 @@ def load_conversation(conv_id):
     st.session_state.graph_state = state
     st.session_state.trace = []
     st.session_state.conv_id = conv_id
+    st.session_state.gh_repo = state.get("github_repo") or None
     _clear_inner_agent_memory()
 
 
@@ -164,7 +168,7 @@ def run_turn(user_text):
 
     state = dict(st.session_state.graph_state)
     state["messages"] = list(state.get("messages", [])) + [{"role": "user", "content": user_text}]    
-    state["github_repo"] = st.session_state.gh_repo
+    state["github_repo"] = st.session_state.get("gh_repo") or ""
     state["email"] = st.user.email if st.user.is_logged_in else None
     state["blocked_files"] = st.session_state.get(f"blocked_{state['github_repo']}", [])
  
@@ -203,3 +207,116 @@ def run_turn(user_text):
             )
         except Exception as exc:                         # a storage problem must not break the chat
             print(f"----storage could not save the conversation: {exc}")
+
+def run_tracking_update(event):
+    state = dict(st.session_state.graph_state)
+    conv_id = st.session_state.get("conv_id")
+    if conv_id is None:
+        return
+
+    repo = st.session_state.get("gh_repo") or state.get("github_repo", "")
+    owner = st.session_state.get("github_user")
+
+    full_repo = f"{owner}/{repo}" if owner and "/" not in repo else repo
+    state["github_repo"] = repo
+    state["email"] = current_email()
+    state["blocked_files"] = st.session_state.get(
+        f"blocked_{repo}", []
+    )
+    
+    email = state.get("email")
+
+    if email:
+        token = storage.get_github_token(email)
+
+    if not full_repo or full_repo != event["repository_full_name"]:
+        return False
+
+    original_messages = list(state.get("messages", []))
+
+    state["messages"] = original_messages + [
+        HumanMessage(
+            content=(
+                "A new GitHub push has been received.\n"
+                f"Repository: {event['repository_full_name']}\n"
+                f"Branch: {event['branch']}\n"
+                f"Previous commit: {event['before_sha']}\n"
+                f"New commit: {event['after_sha']}\n\n"
+                "Analyse the new commits and update the project task statuses. "
+                "Report what changed."
+            )
+        )
+    ]
+
+    state["trigger_tracking"] = True
+
+    with st.spinner("Analysing GitHub changes..."):
+        for result in graph.stream(state, stream_mode="values"):
+            state = result
+
+    # Techniczna wiadomość nie zostaje w głównej historii rozmowy.
+    state["messages"] = original_messages
+    state["trigger_tracking"] = False
+
+    # Odpowiedź agenta trafia do widocznego czatu.
+    reply = state.get("reply", "")
+    if reply:
+        st.session_state.chat.append({
+            "role": "assistant",
+            "content": reply,
+        })
+
+    st.session_state.graph_state = state
+
+    email = current_email()
+    if email:
+        storage.save_conversation(
+            conv_id,
+            email,
+            st.session_state.chat,
+            state,
+        )
+    return True
+
+def check_github_events():
+    if st.session_state.busy:
+        return
+
+    conv_id = st.session_state.get("conv_id")
+    if conv_id is None:
+        return
+
+    repo = st.session_state.get("gh_repo")
+
+    if repo:
+        repo = f"{st.session_state.github_user}/{repo}"
+
+    if not repo:
+        return
+
+    email = current_email()
+
+    if not email or not storage.get_github_token(email):
+        return
+
+    events = storage.get_unprocessed_github_events(repo)
+
+    for event in events:
+        try:
+            st.session_state.busy = True
+
+            processed = run_tracking_update(event)
+
+            if processed:
+                storage.mark_github_event_processed(event["id"])
+            else:
+                break
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            st.error(f"GitHub tracking error: {e}")
+            break
+
+        finally:
+            st.session_state.busy = False

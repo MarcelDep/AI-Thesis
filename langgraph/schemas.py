@@ -143,3 +143,4 @@ class State(AgentState):
     previous_plans: list[tuple[int, PlannerState]]
     reply: str
     restored: bool
+    trigger_tracking: bool = False

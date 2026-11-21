@@ -19,22 +19,37 @@ def route_planner(state):
 
     return "end"
 
+def router(state: schemas.State):
+    if state.get("trigger_tracking", False):
+        return {
+            "choosed_agent": "tracking_agent",
+            "trigger_tracking": False,
+        }
+
+    return agents.router(state)
+
+def router_decision(state: schemas.State):
+    return state.get("choosed_agent")
+
 graph_builder = StateGraph(State)
 
-graph_builder.add_node("router", agents.router)
+graph_builder.add_node("router", router)
 graph_builder.add_node("interview_agent", interview.response)
 graph_builder.add_node("planner_agent", planner.response)
 graph_builder.add_node("tracking_agent", tracking.response)
 graph_builder.add_node("interview_extraction", interview.extract_state)
 graph_builder.add_node("planner_extraction", planner.extract_state)
-graph_builder.add_node("tracking_extraction", tracking.extract_state)
 
 graph_builder.add_edge(START, "router")
 
 graph_builder.add_conditional_edges(
     "router",
-    lambda state: state.get("choosed_agent"),
-    {"interview_agent": "interview_agent", "planner_agent": "planner_agent", "tracking_agent": "tracking_agent"}
+    router_decision,
+    {
+        "interview_agent": "interview_agent",
+        "planner_agent": "planner_agent",
+        "tracking_agent": "tracking_agent",
+    }
 )
 
 graph_builder.add_conditional_edges(
@@ -50,15 +65,10 @@ graph_builder.add_conditional_edges(
         "planner_extraction": "planner_extraction",
     }
 )
-graph_builder.add_conditional_edges(
-    "tracking_agent",
-    lambda state: state.get("update_state"),
-    {True: "tracking_extraction", False: END}
-)
+graph_builder.add_edge("tracking_agent", END)
 
 graph_builder.add_edge("interview_extraction", END)
 graph_builder.add_edge("planner_extraction", END)
-graph_builder.add_edge("tracking_extraction", END)
 
 graph = graph_builder.compile()
 

@@ -202,6 +202,7 @@ with st.sidebar:
             )
 
             if repo:
+                st.session_state.graph_state["github_repo"] = repo
                 try:
                     files = github_oauth.list_files(email, token, repo)
                     st.multiselect(

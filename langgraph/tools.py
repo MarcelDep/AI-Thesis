@@ -33,7 +33,8 @@ def get_previous_plan(runtime: ToolRuntime):
         {"role": "system", "content": (f'''
             You are part of get_previous_plan tool. You will see last 10 archived plan versions. 
             Agent decided to load previous version. Based on conversation history you have to 
-            choose which archived plan version to load to context.
+            choose which archived plan version to load to context. Plan first in list is one archived
+            the longest time ago.
             LAST 10 PLANS: {plans}
             '''
         )},
@@ -105,6 +106,12 @@ def get_commit_messages(runtime: ToolRuntime):
                 )
                 for commit in response.json()
             ]
+            updated_tracking = tracking_state.model_copy(
+                update={
+                    "commits_msg_sha": commits_with_sha,
+                    "no_of_commits": len(commits_with_sha),
+                }
+            )
             return Command(update={
                 "messages": [ToolMessage(content=f"Successfully fetched {len(commits_with_sha)} commits.",tool_call_id=runtime.tool_call_id,)],
                 "tracking_state": updated_tracking,})
@@ -125,6 +132,11 @@ def get_commit_diff(runtime: ToolRuntime):
     repo = state["github_repo"]
     tracking_state = state["tracking_state"]
     diff = None
+
+    print(">>> TOOL email:", repr(email), flush=True)
+    print(">>> TOOL repo:", repr(repo), flush=True)
+    print(">>> TOOL token exists:", bool(gh_data), flush=True)
+    print(">>> TOOL state keys:", list(state.keys()), flush=True)
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."

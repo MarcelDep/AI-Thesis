@@ -37,10 +37,9 @@ def state_to_json(state):
     """Graph state -> JSON-compatible dictionary."""
 
     return {
-        "messages": messages_to_dict(
-            convert_to_messages(state.get("messages", []))
-        ),
+        "messages": messages_to_dict( convert_to_messages(state.get("messages", []))),
         "choosed_agent": state.get("choosed_agent", ""),
+        "github_repo": state.get("github_repo", ""),
         "interview_state": _dump(state.get("interview_state")),
         "planner_state": _dump(state.get("planner_state")),
         "tracking_state": _dump(state.get("tracking_state")),
@@ -56,6 +55,7 @@ def state_from_json(raw):
         "messages": messages_from_dict(d.get("messages", [])),
         "conv_summary": [],
         "choosed_agent": d.get("choosed_agent", ""),
+        "github_repo": d.get("github_repo", ""),
         "update_state": False,
         "interview_state": schemas.InterviewState.model_validate(
             d.get("interview_state", {})
@@ -228,3 +228,21 @@ def get_notion_token(email):
 
 def delete_notion_token(email):
     supabase.table("notion_tokens").delete().eq("email", email).execute()
+
+def get_unprocessed_github_events(repo):
+    response = (
+        supabase.table("github_events")
+        .select("*")
+        .eq("repository_full_name", repo)
+        .is_("processed_at", "null")
+        .order("id")
+        .execute()
+    )
+
+    return response.data
+
+
+def mark_github_event_processed(event_id):
+    supabase.table("github_events").update({
+        "processed_at": datetime.now(timezone.utc).isoformat()
+    }).eq("id", event_id).execute()
