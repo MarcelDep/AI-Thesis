@@ -71,34 +71,3 @@ graph_builder.add_edge("interview_extraction", END)
 graph_builder.add_edge("planner_extraction", END)
 
 graph = graph_builder.compile()
-
-def run_chatbot():
-    state = {
-    "messages": [],
-    "conv_summary": [],
-    "choosed_agent": '',
-    "update_state": False,
-    "interview_state": schemas.InterviewState(),
-    "planner_state": schemas.PlannerState(),
-    "tracking_state": schemas.TrackingState(),
-    "github_variables": schemas.GithubVariables(),
-    }
-
-    while True:
-        user_input = input("Message: ")
-        if user_input == "exit":
-            print("Bye")
-            break
-
-        state["messages"] = state.get("messages", []) + [
-            {"role": "user", "content": user_input}
-        ]
-
-        state = graph.invoke(state)
-
-        if state.get("messages") and len(state["messages"]) > 0:
-            last_message = state["messages"][-1]
-            print(f"Assistant: {last_message.content}")
-
-if __name__ == "__main__":
-    run_chatbot()

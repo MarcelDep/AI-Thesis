@@ -241,19 +241,45 @@ with st.sidebar:
                 repos = []
                 st.caption("Could not load repositories.")
 
+            if "_gh_repo_widget" not in st.session_state:
+                saved_repo = st.session_state.graph_state.get("github_repo", "")
+                st.session_state["_gh_repo_widget"] = (
+                    saved_repo if saved_repo in repos else None
+                )
+
+            def update_repo():
+                repo = st.session_state["_gh_repo_widget"]
+
+                st.session_state.gh_repo = repo
+                st.session_state.graph_state["github_repo"] = repo or ""
+
+                conv_id = st.session_state.get("conv_id")
+                if conv_id is not None:
+                    storage.save_conversation(
+                        conv_id,
+                        email,
+                        st.session_state.chat,
+                        st.session_state.graph_state,
+                    )
+
             repo = st.selectbox(
-                "GitHub repo", options=repos, index=None,
+                "GitHub repo",
+                options=repos,
+                index=None,
                 placeholder="Choose a repository",
-                key="gh_repo", disabled=busy,
+                key="_gh_repo_widget",
+                on_change=update_repo,
+                disabled=busy,
             )
 
             if repo:
-                st.session_state.graph_state["github_repo"] = repo
                 try:
                     files = github_oauth.list_files(email, token, repo)
                     st.multiselect(
-                        "Files the agent must NOT read", options=files,
-                        key=f"blocked_{repo}", disabled=busy,
+                        "Files the agent must NOT read",
+                        options=files,
+                        key=f"blocked_{repo}",
+                        disabled=busy,
                     )
                 except Exception as exc:
                     st.caption(f"Could not load files: {type(exc).__name__}: {exc}")
@@ -264,6 +290,8 @@ with st.sidebar:
             st.success(f"Connected: {st.session_state.notion_workspace}")
             if st.button("Disconnect Notion", disabled=busy):
                 storage.delete_notion_token(email)
+                st.session_state.pop("_gh_repo_widget", None)
+                st.session_state.pop("gh_repo", None)
                 st.session_state.pop("notion_workspace", None)
                 st.session_state.pop("notion_auth_url", None)
                 st.rerun()

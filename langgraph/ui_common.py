@@ -10,7 +10,6 @@ from langchain_core.messages import HumanMessage
 
 graph = graph_module.graph
 
-
 # ------------------------------------------------------------------ helpers --
 class Tee:
     """Copies everything written to stdout into a buffer (and still prints to the terminal)."""
@@ -44,29 +43,6 @@ def to_dict(obj):
     if isinstance(obj, dict):
         return obj
     return {}
-
-
-def message_text(msg):
-    content = getattr(msg, "content", msg)
-    if isinstance(content, list):
-        content = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
-    return str(content)
-
-
-def md_table(rows):
-    """Markdown table without pandas (st.table / st.dataframe go through pandas, which segfaulted here)."""
-    if not rows:
-        return
-    headers = list(rows[0].keys())
-
-    def cell(v):
-        return str("" if v is None else v).replace("|", "\\|").replace("\n", " ")
-
-    lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
-    for r in rows:
-        lines.append("| " + " | ".join(cell(r.get(h)) for h in headers) + " |")
-    st.markdown("\n".join(lines))
-
 
 def current_email():
     """E-mail of the logged-in user, or None for a guest."""
@@ -113,17 +89,6 @@ def init_session():
         st.session_state.chat = []
         st.session_state.trace = []
 
-
-def _clear_inner_agent_memory():
-    # the inner agents keep their own history in a checkpointer (best-effort clean-up)
-    try:
-        thread_id = graph_module.agents.thread_config["configurable"]["thread_id"]
-        for agent in (graph_module.interview, graph_module.planner, graph_module.tracking):
-            agent.agent.checkpointer.delete_thread(thread_id)
-    except Exception:
-        pass
-
-
 def reset_conversation():
     """Starts a new, empty conversation (the old one stays in the history)."""
     st.session_state.graph_state = initial_state()
@@ -131,8 +96,7 @@ def reset_conversation():
     st.session_state.trace = []
     st.session_state.conv_id = None
     st.session_state.gh_repo = None
-    _clear_inner_agent_memory()
-
+    st.session_state.pop("_gh_repo_widget", None)
 
 def load_conversation(conv_id):
     """Opens a saved conversation of the logged-in user."""
@@ -148,8 +112,7 @@ def load_conversation(conv_id):
     st.session_state.trace = []
     st.session_state.conv_id = conv_id
     st.session_state.gh_repo = state.get("github_repo") or None
-    _clear_inner_agent_memory()
-
+    st.session_state.pop("_gh_repo_widget", None)
 
 # ---------------------------------------------------------------- graph run --
 def describe_node(node, update):
@@ -168,7 +131,7 @@ def run_turn(user_text):
 
     state = dict(st.session_state.graph_state)
     state["messages"] = list(state.get("messages", [])) + [{"role": "user", "content": user_text}]    
-    state["github_repo"] = st.session_state.get("gh_repo") or ""
+    state["github_repo"] = state.get("github_repo", "")
     state["email"] = st.user.email if st.user.is_logged_in else None
     state["blocked_files"] = st.session_state.get(f"blocked_{state['github_repo']}", [])
  
@@ -214,7 +177,7 @@ def run_tracking_update(event):
     if conv_id is None:
         return
 
-    repo = st.session_state.get("gh_repo") or state.get("github_repo", "")
+    repo = state.get("github_repo", "")
     owner = st.session_state.get("github_user")
 
     full_repo = f"{owner}/{repo}" if owner and "/" not in repo else repo
@@ -286,18 +249,25 @@ def check_github_events():
     if conv_id is None:
         return
 
-    repo = st.session_state.get("gh_repo")
+    email = current_email()
 
-    if repo:
-        repo = f"{st.session_state.github_user}/{repo}"
+    if not email:
+        return
+
+    gh_data = storage.get_github_token(email)
+
+    if not gh_data:
+        return
+
+    repo = (
+        st.session_state.graph_state.get("github_repo")
+        or st.session_state.get("gh_repo")
+    )
 
     if not repo:
         return
 
-    email = current_email()
-
-    if not email or not storage.get_github_token(email):
-        return
+    repo = f"{gh_data['github_login']}/{repo}"
 
     events = storage.get_unprocessed_github_events(repo)
 

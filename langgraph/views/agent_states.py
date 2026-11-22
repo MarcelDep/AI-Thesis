@@ -139,10 +139,17 @@ def save_graph_state(interview, general, specific,):
         changes.append("Planner state")
     # Zapisujemy całość dopiero po poprawnej walidacji.
     if changes:
+        if st.session_state.conv_id is not None and ui.current_email():
+            storage.save_conversation(
+                st.session_state.conv_id,
+                ui.current_email(),
+                st.session_state.chat,
+                state,
+            )
+
         st.session_state.graph_state = state
 
     return changes
-
 
 # ==================================================
 # INTERVIEW

@@ -3,13 +3,9 @@ import config
 import schemas
 from datetime import date
 from langchain.agents import create_agent
-from langgraph.checkpoint.memory import InMemorySaver  
 from langchain.agents.middleware import dynamic_prompt, ModelRequest
 from langchain.agents.structured_output import ToolStrategy
 from langchain.messages import AIMessage, HumanMessage, SystemMessage
-from langgraph_sdk import get_client
-
-thread_config = {"configurable": {"thread_id": "1"}}
 
 interview_agent_tools = [tools.create_notion_report]
 planner_agent_tools = [tools.create_notion_report, tools.get_previous_plan]
@@ -49,17 +45,22 @@ class Agent():
             config={"configurable": {"thread_id": state.get("thread_id", "default")}},
         )
 
-        print(f"----RESULT {result.get('structured_response')}")
+        #print(f"----RESULT {result.get('structured_response')}")
         structured_output = result.get("structured_response")
         response = {
             "reply": structured_output.content,
-            self.messages: [AIMessage(content=structured_output.content)],
+            "messages": [AIMessage(content=structured_output.content)],
+            self.messages: [
+                prompt,
+                AIMessage(content=structured_output.content)
+            ],
             "update_state": structured_output.update_state,
         }
 
         if state["choosed_agent"] == "tracking_agent":
             response["tracking_state"] = result.get("tracking_state", state.get("tracking_state"))
             response["planner_state"] = result.get("planner_state", state.get("planner_state"))
+            response["previous_plans"] = result.get("previous_plans", state.get("previous_plans", []))
 
         if state["choosed_agent"] == "planner_agent":
             response["planner_state"] = result.get("planner_state", state.get("planner_state"))
@@ -79,20 +80,27 @@ def router(state: schemas.State):
 
     if any(value == "" for value in interview_agent_state.model_dump().values()):
         interview_state = extract_interview_state(state)
+        interview_agent_state = interview_state
         update["interview_state"] = interview_state
+        if any(value == "" for value in interview_state.model_dump().values()):
+            update["choosed_agent"] = "interview_agent"
+            return update
 
     system_prompt = (
         config.LLM_CONFIG["router_instruction"] + 
         f"\nInformation that interview agent gathered: {interview_agent_state}"
         f"\nPlans that planner agent has made: {planner_agent_state}"
-        f"\nTracking agent state: {tracking_agent_state}"
     )
 
     router_llm = llm.with_structured_output(schemas.RouterResponse)
 
+    #for msg in state["messages"][-6:]:
+        #print(f"{msg.type.upper()}: {msg.content}")
+
     messages = [
-        {"role": "system", "content": system_prompt}
-    ] + state["messages"]
+        {"role": "system", "content": system_prompt}] + [
+        {"role": msg.type, "content": msg.content}
+        for msg in state["messages"][-6:]]
 
     decision = router_llm.invoke(messages)
     print(f"----ROUTER picked {decision.choosed_agent} to respond because {decision.justification}")
@@ -109,12 +117,12 @@ class InterviewAgent(Agent):
         interview_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("interview_messages", []))
         interview_summary = request.state.get("interview_conv_summary")
         system_prompt = config.LLM_CONFIG["interview_agent_instruction"] + f"""\n
-        Your history of conversation with user: {interview_messages}
-        Information you've gathered by now: {interview_agent_state}
-        Summary of previous messages with user: {interview_summary}
-        Current date: {date.today()}.
+Your history of conversation with user: {interview_messages}
+Information you've gathered by now: {interview_agent_state}
+Summary of previous messages with user: {interview_summary}
+Current date: {date.today()}.
         """
-        print(f"----SYSTEM PROMTP {system_prompt}")
+        #print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
 
     def __init__(self):
@@ -127,20 +135,19 @@ class InterviewAgent(Agent):
         )
 
     def extract_state(self, state: schemas.State):
-        print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
-        prompt = state["messages"][-1]
-        extract_llm = llm.with_structured_output(schemas.InterviewExtraction)
+        #print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
+        current = state["interview_state"]
+        user_text = state["messages"][-1].content
 
-        response = extract_llm.invoke([
-            {
-                "role": "system",
-                "content": f"You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."
-            },
-            {"role": "user", "content": f"User prompt from which you're supposed to extract info form: {prompt}."}
+        extract_llm = llm.with_structured_output(schemas.InterviewExtraction)
+        extracted = extract_llm.invoke([
+            {"role": "system", "content": "You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."},
+            {"role": "user", "content": f"User prompt from which you're supposed to extract info: {user_text}"},
         ])
 
-        print(f"----EXTRACTION of {state['choosed_agent']} state: {response.model_dump()}")
-        return {"interview_state": schemas.InterviewState(**response.model_dump())}
+        new_values = {k: v for k, v in extracted.model_dump().items() if v.strip()}
+        updated = current.model_copy(update=new_values)
+        return updated
 
 class PlannerAgent(Agent):
     messages = "planner_messages"
@@ -152,12 +159,13 @@ class PlannerAgent(Agent):
         planner_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("planner_messages", []))
         planner_summary = request.state.get("planner_conv_summary")
         system_prompt = config.LLM_CONFIG["planner_agent_instruction"] + f"""\n
-        Information that interview agent gathered: {interview_agent_state}
-        Your history of conversation with user: {planner_messages}
-        Plans you've made by far: {planner_agent_state}
-        Summary of previous messages with user: {planner_summary}
-        Current date:{date.today()}"""
-        print(f"----SYSTEM PROMTP {system_prompt}")
+Information that interview agent gathered: {interview_agent_state}
+Your history of conversation with user: {planner_messages}
+Plans you've made by far: {planner_agent_state}
+Summary of previous messages with user: {planner_summary}
+Current date:{date.today()}
+        """
+        #print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
 
     def __init__(self):
@@ -171,7 +179,7 @@ class PlannerAgent(Agent):
 
     def extract_state(self, state: schemas.State):
         generated_answer = state["planner_messages"][-1]
-        print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
+        #print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
         prompt = state["messages"][-1]
         plan_in_state = state["planner_state"]
         extract_llm = llm.with_structured_output(schemas.PlannerExtraction)
@@ -184,7 +192,7 @@ class PlannerAgent(Agent):
             {"role": "user", "content": f"PROMPT {prompt}. CURRENT PLAN IN STATE: {plan_in_state}. Agent answer you're supposed to extract info form - {generated_answer.content}."}
         ])
 
-        print(f"----EXTRACTION {response}")
+        #print(f"----EXTRACTION {response}")
 
         replaced = AIMessage(
             content="Plan was modified - the newest version was saved to state. The previous one was archived.",
@@ -213,12 +221,13 @@ class TrackingAgent(Agent):
         tracking_summary = request.state.get("tracking_conv_summary")
         list_of_files = request.state.get("list_of_files")
         system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"""\n
-        Your history of conversation with user: {tracking_messages}
-        Current plans made by planner agent: {planner_agent_state}.
-        Summary of previous messages with user: {tracking_summary} 
-        Current date:{date.today()}
-        List of files in user repo" {list_of_files}"""
-        print(f"----SYSTEM PROMTP {system_prompt}")
+Your history of conversation with user: {tracking_messages}
+Current plans made by planner agent: {planner_agent_state}.
+Summary of previous messages with user: {tracking_summary} 
+Current date:{date.today()}
+List of files in user repo" {list_of_files}
+        """
+        #print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
 
     def __init__(self):
@@ -229,13 +238,3 @@ class TrackingAgent(Agent):
             response_format=ToolStrategy(schemas.AgentResponse),
             state_schema=schemas.State,
             )
-
-def summarize(state: schemas.State) -> str:
-    response = llm.invoke([
-        {
-            "role": "system",
-            "content": f"You are an summarization agent. Your task is to summarize conversation based on its history. Your summary should be rather short. If CURRENT SUMMARY isn't empty then continue this summary instead generating new one. Just generate a contuniuation of it. If summary is empty then make one."
-        },
-        {"role": "user", "content": f'CONVERSATION HISTORY: {state["messages"]},  CURRENT SUMMARY: {state["conv_summary"]}'}
-    ])
-    return {"conv_summary": response.content}

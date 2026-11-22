@@ -26,11 +26,6 @@ class CommitsMsgSha(BaseModel):
     commit_message: str = ''
     commit_sha: str = ''
 
-# Extraction
-class TrackingExtraction(BaseModel):
-    task_id: list[int]
-    status: list[Literal["done", "in_progress", "not_started"]]
-
 class InterviewState(BaseModel):
     goal: str = ""
     region: str = ""
@@ -48,10 +43,6 @@ class TrackingState(BaseModel):
     commits_msg_sha: list[CommitsMsgSha] = []
     files: str = ""
     list_of_files: list = []
-
-class TrackingShaExtraction(BaseModel):
-    base_sha: Optional[str] = None
-    head_sha: Optional[str] = None
 
 # Langgraph classes - responses
 class RouterResponse(BaseModel):
@@ -99,9 +90,6 @@ class PlannerExtraction(BaseModel):
                 "status" - status of the task (not_started by deafult)          
     """)
 
-class TrackingExtraction(BaseModel):
-    commits_msg_sha: list[CommitsMsgSha] = Field(..., description="List of objects, each with: commit_message - commit message, and commit_sha - their SHAs")
-
 class TaskStateUpdate(BaseModel):
     task_id: list[int] = Field(..., description="List of id of tasks where status should be changed")
     status: list[Literal["done", "in_progress", "not_started"]] = Field(..., description="New statuses for tasks where status should be changed")
@@ -114,6 +102,7 @@ class TaskStatusUpdate(BaseModel):
     phase_id: int = Field(..., description="phase_id of the phase the task belongs to")
     task_id: int = Field(..., description="task_id of the task inside that phase")
     status: Literal["in_progress", "done"] = Field(..., description="New status, only if the evidence clearly shows it")
+    reason: str = Field(description=("Brief justification based on concrete repository evidence, such as a commit, filename, or implemented functionality."))   
 
 class TaskStatusUpdates(BaseModel):
     updates: list[TaskStatusUpdate] = Field([], description="Only tasks you are sure about. Empty list if none.")

@@ -37,12 +37,21 @@ def state_to_json(state):
     """Graph state -> JSON-compatible dictionary."""
 
     return {
-        "messages": messages_to_dict( convert_to_messages(state.get("messages", []))),
-        "choosed_agent": state.get("choosed_agent", ""),
+        "messages": messages_to_dict(convert_to_messages(state.get("messages", []))),
+        "interview_messages": messages_to_dict(convert_to_messages(state.get("interview_messages", []))),
+        "planner_messages": messages_to_dict(convert_to_messages(state.get("planner_messages", []))),
+        "tracking_messages": messages_to_dict(convert_to_messages(state.get("tracking_messages", []))),
+        "interview_conv_summary": messages_to_dict(convert_to_messages(state.get("interview_conv_summary", []))),
+        "planner_conv_summary": messages_to_dict(convert_to_messages(state.get("planner_conv_summary", []))),
+        "tracking_conv_summary": messages_to_dict(convert_to_messages(state.get("tracking_conv_summary", []))),
         "github_repo": state.get("github_repo", ""),
         "interview_state": _dump(state.get("interview_state")),
         "planner_state": _dump(state.get("planner_state")),
         "tracking_state": _dump(state.get("tracking_state")),
+        "previous_plans": [
+            [plan_id, _dump(plan)]
+            for plan_id, plan in state.get("previous_plans", [])
+        ],
     }
 
 
@@ -53,19 +62,20 @@ def state_from_json(raw):
 
     return {
         "messages": messages_from_dict(d.get("messages", [])),
-        "conv_summary": [],
-        "choosed_agent": d.get("choosed_agent", ""),
+        "interview_messages": messages_from_dict(d.get("interview_messages", [])),
+        "planner_messages": messages_from_dict(d.get("planner_messages", [])),
+        "tracking_messages": messages_from_dict(d.get("tracking_messages", [])),
+        "interview_conv_summary": messages_from_dict(d.get("interview_conv_summary", [])),
+        "planner_conv_summary": messages_from_dict(d.get("planner_conv_summary", [])),
+        "tracking_conv_summary": messages_from_dict(d.get("tracking_conv_summary", [])),
         "github_repo": d.get("github_repo", ""),
-        "update_state": False,
-        "interview_state": schemas.InterviewState.model_validate(
-            d.get("interview_state", {})
-        ),
-        "planner_state": schemas.PlannerState.model_validate(
-            d.get("planner_state", {})
-        ),
-        "tracking_state": schemas.TrackingState.model_validate(
-            d.get("tracking_state", {})
-        ),
+        "interview_state": schemas.InterviewState.model_validate(d.get("interview_state", {})),
+        "planner_state": schemas.PlannerState.model_validate(d.get("planner_state", {})),
+        "tracking_state": schemas.TrackingState.model_validate( d.get("tracking_state", {})),
+        "previous_plans": [
+            (plan_id, schemas.PlannerState.model_validate(plan))
+            for plan_id, plan in d.get("previous_plans", [])
+        ],
     }
 
 
@@ -194,7 +204,7 @@ def save_github_token(email, token, github_login):
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }, on_conflict="email").execute()
 
-def pop_state(state, ttl_minutes=10):
+def pop_state(state,):
     '''Returns the state row and deletes it (one-time use). None if missing or expired.'''
     res = supabase.table("oauth_states").select("*").eq("state", state).execute()
     supabase.table("oauth_states").delete().eq("state", state).execute()

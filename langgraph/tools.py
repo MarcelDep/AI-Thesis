@@ -22,7 +22,7 @@ def get_previous_plan(runtime: ToolRuntime):
     current_plan = state.get("planner_state")
     prompt = state.get("messages")[-1]
 
-    print(f"----ARCHIVED PLANS {plans}")
+    #print(f"----ARCHIVED PLANS {plans}")
 
     if not plans:
         return Command(update={"messages": [ToolMessage(
@@ -42,20 +42,20 @@ def get_previous_plan(runtime: ToolRuntime):
     ])
     plan_id = result.plan_id
     plan_to_load = next(((pid, plan) for pid, plan in plans if pid == plan_id), None)
-    print(f"Restored plan no. {plan_id}")
+    #print(f"Restored plan no. {plan_id}")
 
     if plan_to_load is None:
         return Command(update={"messages": [ToolMessage(
             content=f"ERROR: there is no archived plan with ID {plan_id}.",
             tool_call_id=runtime.tool_call_id)]})
 
-    print(f"Plans before restoring {plans}")
+    #print(f"Plans before restoring {plans}")
 
     _, plan_content = plan_to_load
     previous_plans = [(pid, plan) for pid, plan in plans if pid != plan_id]
     previous_plans.append(plan_to_load)
 
-    print(f"Plans after restoring {previous_plans}")
+    #print(f"Plans after restoring {previous_plans}")
 
     return Command(update={
         "messages": [ToolMessage(content=f"Successfully restored archived plan {plan_id}", tool_call_id=runtime.tool_call_id,)],
@@ -69,8 +69,8 @@ def get_commit_messages(runtime: ToolRuntime):
     """Fetch the list of commits (message and SHA) from the user's GitHub repository."""
     print(f'----TOOL get_commit_messages was called')
     state = runtime.state
-    print("---- TOOL STATE KEYS:", state.keys())
-    print("---- TRACKING STATE:", state.get("tracking_state"))
+    #print("---- TOOL STATE KEYS:", state.keys())
+    #print("---- TRACKING STATE:", state.get("tracking_state"))
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
@@ -109,7 +109,6 @@ def get_commit_messages(runtime: ToolRuntime):
             updated_tracking = tracking_state.model_copy(
                 update={
                     "commits_msg_sha": commits_with_sha,
-                    "no_of_commits": len(commits_with_sha),
                 }
             )
             return Command(update={
@@ -181,10 +180,18 @@ def get_commit_diff(runtime: ToolRuntime):
                 f"--- Files: {f['filename']} ({f['status']})\n{f.get('patch', '[no textual patch]')}"
                 for f in visible
             )
+            MAX_DIFF_CHARS = 30000
+
+            if len(diff) > MAX_DIFF_CHARS:
+                diff = (
+                    diff[:MAX_DIFF_CHARS]
+                    + "\n\n[TRUNCATED: Diff exceeded the analysis limit. "
+                    "Remaining changes were not analyzed.]"
+                )
             if blocked:
                 diff = f"[Files blocked by the user: {', '.join(blocked)}]\n\n" + diff
 
-            print(f"----DIFF {diff}")
+            #print(f"----DIFF {diff}")
             updated_tracking = tracking_state.model_copy(update={"last_diff": diff})
             text = (
                 f"Successfully fetched diff for {len(visible)} files.\n\n"
@@ -219,7 +226,7 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
         return Command(update={"messages": [ToolMessage(
             content="modify_tasks_status ERROR: there is no plan yet. The planner has to create one first.",
             tool_call_id=runtime.tool_call_id,)]})
-    if not tracking_state.commits_msg_sha and not tracking_state.last_diff:
+    if not tracking_state.commits_msg_sha and not tracking_state.last_diff and not tracking_state.files:
         return Command(update={"messages": [ToolMessage(
             content="modify_tasks_status ERROR: no commit data. Call get_commit_messages first.",
             tool_call_id=runtime.tool_call_id,)]})
@@ -250,7 +257,7 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
         )},
     ])
 
-    print(f"----RESULT {result}")
+    #print(f"----RESULT {result}")
 
     new_plan = planner_state.model_copy(deep=True)
     tasks = {(phase.phase_id, task.task_id): task for phase in new_plan.specific_plan for task in phase.tasks}
@@ -258,15 +265,22 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
     changed = []
     for update in result.updates:
         task = tasks.get((update.phase_id, update.task_id))
-        if task is None or task.status == "done":
+        print(
+            f"TASK {update.phase_id}/{update.task_id}: "
+            f"{update.status} — {update.reason}"
+        )
+        if task is None or task.status == update.status:
             continue
         task.status = update.status
         changed.append(f"phase {update.phase_id} task {update.task_id}: {update.status}")
 
-    summary = "Updated: " + "; ".join(changed) if changed else "No task statuses changed."
+    summary = ("Task status update completed successfully. " + "Updated: " + "; ".join(changed) if changed else (
+            "Task status verification completed successfully. "
+            "All proposed statuses are already set. "
+            "No further update is needed for these tasks."))
     print(f"----SUMMARY {summary}")
-    print(f"----NEW PLAN {new_plan}")
-    print(f"----NEW PLAN TYPE {type(new_plan)}")
+    #print(f"----NEW PLAN {new_plan}")
+    #print(f"----NEW PLAN TYPE {type(new_plan)}")
 
     previous_plans = list(state.get("previous_plans", []))
     next_id = max((plan_id for plan_id, _ in previous_plans), default=-1) + 1
@@ -299,7 +313,7 @@ def list_repo_files(runtime: ToolRuntime):
         try:
             files = github_oauth.list_files(email, gh_data["access_token"], repo)
             blocked = state.get("blocked_files", [])
-            print(f"----BLOCKED files {blocked}")
+            #print(f"----BLOCKED files {blocked}")
             list_of_files = [f for f in files if f not in blocked]
             text = (
                 f"Repository files ({len(list_of_files)}):\n"
@@ -334,9 +348,9 @@ def read_repo_file(path: str, runtime: ToolRuntime):
     repo = state.get("github_repo")
     path = path.strip("/")
     tracking_state = state["tracking_state"]
-    print(f"----PATH {path}")
+    #print(f"----PATH {path}")
     blocked = [b.lower() for b in state.get("blocked_files", [])]
-    print(f"----BLOCKED files {blocked}")
+    #print(f"----BLOCKED files {blocked}")
     files = None
 
     if not gh_data:
@@ -415,7 +429,7 @@ def create_notion_report(runtime: ToolRuntime):
             )},
         ])
 
-        print(f"----RESPONSE {report.content[0]['text']}")
+        #print(f"----RESPONSE {report.content[0]['text']}")
 
         response = requests.post(
             "https://api.notion.com/v1/pages",
@@ -427,7 +441,7 @@ def create_notion_report(runtime: ToolRuntime):
             timeout=30,
         )
 
-        print("----NOTION:", response.status_code, response.text[:500])
+        #print("----NOTION:", response.status_code, response.text[:500])
 
         if response.status_code == 401:
             storage.delete_notion_token(email)
