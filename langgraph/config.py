@@ -299,6 +299,8 @@ Expected behavior:
 Do not choose agents based only on individual keywords.]
 """
 
+#Examples of your conversations with user: {tracking_examples}
+
 LLM_CONFIG = {
     "model": "gemini-3.1-flash-lite",
     "model_provider": "google_genai",
@@ -306,7 +308,7 @@ LLM_CONFIG = {
     "router_instruction": f"{router_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {router_info['agent_duties']}. {additional_router_info}. Examples of your conversations with user: {router_examples}",
     "interview_agent_instruction": f"{interview_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {interview_agent_info['agent_duties']}. Examples of your conversations with user: {interview_examples}",
     "planner_agent_instruction": f"{planner_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {planner_agent_info['agent_duties']}. {additional_planner_info}. Examples of your conversations with user: {planner_examples}",
-    "tracking_agent_instruction": f"{tracking_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {tracking_agent_info['agent_duties']}. {additional_tracking_agent_info}. Examples of your conversations with user: {tracking_examples}",    
+    "tracking_agent_instruction": f"{tracking_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {tracking_agent_info['agent_duties']}. {additional_tracking_agent_info}.",    
 }
 
 llm = init_chat_model(
