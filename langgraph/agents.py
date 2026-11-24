@@ -76,7 +76,6 @@ def router(state: schemas.State):
     update = {}
     interview_agent_state = state.get("interview_state")
     planner_agent_state = state.get("planner_state")
-    tracking_agent_state = state.get("tracking_state")
 
     if any(value == "" for value in interview_agent_state.model_dump().values()):
         interview_state = extract_interview_state(state)
@@ -215,17 +214,16 @@ class TrackingAgent(Agent):
 
     @dynamic_prompt
     def dynamic_system_prompt(request) -> str:
+        interview_state = request.state.get("interview_state")
         planner_agent_state = request.state.get("planner_state")
         tracking_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("tracking_messages", []))
-        tracking_state = request.state.get("tracking_state")
         tracking_summary = request.state.get("tracking_conv_summary")
-        list_of_files = request.state.get("list_of_files")
         system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"""\n
+Project characteristics gathered by interveiw agent {interview_state}
 Your history of conversation with user: {tracking_messages}
 Current plans made by planner agent: {planner_agent_state}.
 Summary of previous messages with user: {tracking_summary} 
 Current date:{date.today()}
-List of files in user repo" {list_of_files}
         """
         #print(f"----SYSTEM PROMTP {system_prompt}")
         return system_prompt
