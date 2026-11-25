@@ -1,8 +1,8 @@
 from pydantic import BaseModel, Field
 from typing import Optional, Literal, Annotated
-from typing_extensions import TypedDict
 from langgraph.graph.message import add_messages
 from langchain.agents import AgentState
+import operator
 
 # Datatype
 class Task(BaseModel):
@@ -37,12 +37,6 @@ class InterviewState(BaseModel):
 class PlannerState(BaseModel):
     general_plan: list[GeneralPlan] = []
     specific_plan: list[SpecificTask] = []
-
-class TrackingState(BaseModel):
-    last_diff: str = ""
-    commits_msg_sha: list[CommitsMsgSha] = []
-    files: str = ""
-    list_of_files: list = []
 
 # Langgraph classes - responses
 class RouterResponse(BaseModel):
@@ -123,7 +117,10 @@ class State(AgentState):
     update_state: bool
     interview_state: InterviewState
     planner_state: PlannerState
-    tracking_state: TrackingState
+    last_diff: Annotated[str, operator.add] = ""
+    commits_msg_sha: list[CommitsMsgSha] = Field(default_factory=list)
+    files: Annotated[str, operator.add] = ""
+    list_of_files: list[str] = Field(default_factory=list)
     github_repo: str = ""
     email: str = ""
     blocked_files: list[str]

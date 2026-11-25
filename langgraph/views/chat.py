@@ -27,7 +27,7 @@ prompt = st.chat_input(
 )
 
 if prompt and not st.session_state.busy:
-    print(f"----USER PROMPT {prompt}")
+    print(f"----USER PROMPT")
 
     st.session_state.chat.append({
         "role": "user",

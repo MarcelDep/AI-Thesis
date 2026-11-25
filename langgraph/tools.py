@@ -1,7 +1,5 @@
-import os
 import config
 import schemas
-import geocoder
 import requests
 import storage
 import github_oauth
@@ -10,8 +8,11 @@ from   langchain_core.tools import tool
 from   langgraph.types      import Command
 from   langchain.tools      import ToolRuntime
 from   langchain.messages   import ToolMessage, HumanMessage
+from langchain_core.callbacks import get_usage_metadata_callback
 
-llm = config.llm
+lite_llm = config.lite_llm
+
+argon_llm = config.argon_llm
 
 @tool
 def get_previous_plan(runtime: ToolRuntime):
@@ -19,7 +20,6 @@ def get_previous_plan(runtime: ToolRuntime):
     print(f'----TOOL get_previous_plan was called')
     state = runtime.state
     plans = list(state.get("previous_plans", []))
-    current_plan = state.get("planner_state")
     prompt = state.get("messages")[-1]
 
     #print(f"----ARCHIVED PLANS {plans}")
@@ -28,18 +28,22 @@ def get_previous_plan(runtime: ToolRuntime):
         return Command(update={"messages": [ToolMessage(
             content="There are no archived plans.", tool_call_id=runtime.tool_call_id)]})
 
-    picker = llm.with_structured_output(schemas.PickPreviousPlan)
-    result = picker.invoke([
-        {"role": "system", "content": (f'''
-            You are part of get_previous_plan tool. You will see last 10 archived plan versions. 
-            Agent decided to load previous version. Based on conversation history you have to 
-            choose which archived plan version to load to context. Plan first in list is one archived
-            the longest time ago.
-            LAST 10 PLANS: {plans}
-            '''
-        )},
-        {"role": "user", "content": f"PROMPT {prompt} CONVERSATION: {state['planner_messages']}"},
-    ])
+    picker = lite_llm.with_structured_output(schemas.PickPreviousPlan)
+    with get_usage_metadata_callback() as cb:
+        result = picker.invoke([
+            {"role": "system", "content": (f'''
+                You are part of get_previous_plan tool. You will see last 10 archived plan versions. 
+                Agent decided to load previous version. Based on conversation history you have to 
+                choose which archived plan version to load to context. Plan first in list is one archived
+                the longest time ago.
+                LAST 10 PLANS: {plans}
+                '''
+            )},
+            {"role": "user", "content": f"PROMPT {prompt} CONVERSATION: {state['planner_messages']}"},
+        ])
+
+    print(f"get_previous_plan TOKENS: {cb.usage_metadata}")
+
     plan_id = result.plan_id
     plan_to_load = next(((pid, plan) for pid, plan in plans if pid == plan_id), None)
     #print(f"Restored plan no. {plan_id}")
@@ -74,7 +78,6 @@ def get_commit_messages(runtime: ToolRuntime):
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
-    tracking_state = state["tracking_state"]
 
     if not gh_data:
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and click 'Connect to GitHub' in the sidebar."
@@ -106,14 +109,9 @@ def get_commit_messages(runtime: ToolRuntime):
                 )
                 for commit in response.json()
             ]
-            updated_tracking = tracking_state.model_copy(
-                update={
-                    "commits_msg_sha": commits_with_sha,
-                }
-            )
             return Command(update={
                 "messages": [ToolMessage(content=f"Successfully fetched {len(commits_with_sha)} commits.",tool_call_id=runtime.tool_call_id,)],
-                "tracking_state": updated_tracking,})
+                "commits_msg_sha": commits_with_sha,})
     return Command(update={
         "messages": [
             ToolMessage(content=text, tool_call_id=runtime.tool_call_id)
@@ -129,7 +127,7 @@ def get_commit_diff(runtime: ToolRuntime):
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state["github_repo"]
-    tracking_state = state["tracking_state"]
+    commits_msg_sha = state["commits_msg_sha"]
     diff = None
 
     if not gh_data:
@@ -137,7 +135,7 @@ def get_commit_diff(runtime: ToolRuntime):
     elif not repo:
         text = "ERROR: GitHub repo is not set. Ask the user to fill it in the sidebar."
     else:
-        if not tracking_state.commits_msg_sha:
+        if not commits_msg_sha:
             return Command(update={
                 "messages": [
                     ToolMessage(
@@ -146,14 +144,17 @@ def get_commit_diff(runtime: ToolRuntime):
                     )
                 ]
             })
-        extract_llm = llm.with_structured_output(schemas.TrackingShaExtraction)
-        shas = extract_llm.invoke([
-            {
-                "role": "system",
-                "content": f"You're extraction agent. Other agent decided that it needs to get diff of two github commits. Based on conversation history, user prompt and list of commit messages pick base_sha and head_sha values. Both base_sha and head_sha are sha's of commits from list. Base sha is base commit and changes in head sha will be compared to base sha commit."
-            },
-            {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {tracking_state.commits_msg_sha}"}
-        ])
+        extract_llm = argon_llm.with_structured_output(schemas.TrackingShaExtraction)
+        with get_usage_metadata_callback() as cb:
+            shas = extract_llm.invoke([
+                {
+                    "role": "system",
+                    "content": f"You're extraction agent. Other agent decided that it needs to get diff of two github commits. Based on conversation history, user prompt and list of commit messages pick base_sha and head_sha values. Both base_sha and head_sha are sha's of commits from list. Base sha is base commit and changes in head sha will be compared to base sha commit."
+                },
+                {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {commits_msg_sha}"}
+            ])
+
+        print(f"get_commit_diff TOKENS: {cb.usage_metadata}")
 
         response = requests.get(
             f'https://api.github.com/repos/{gh_data["github_login"]}/{repo}/compare/{shas.base_sha}...{shas.head_sha}',
@@ -190,9 +191,6 @@ def get_commit_diff(runtime: ToolRuntime):
                 )
             if blocked:
                 diff = f"[Files blocked by the user: {', '.join(blocked)}]\n\n" + diff
-
-            #print(f"----DIFF {diff}")
-            updated_tracking = tracking_state.model_copy(update={"last_diff": diff})
             text = (
                 f"Successfully fetched diff for {len(visible)} files.\n\n"
                 f"CHANGED FILES:\n"
@@ -211,7 +209,7 @@ def get_commit_diff(runtime: ToolRuntime):
 
     return Command(update={
         "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
-        "tracking_state": updated_tracking,})
+        "last_diff": diff,})
 
 @tool
 def modify_tasks_status(runtime: ToolRuntime) -> dict:
@@ -220,13 +218,15 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
     state = runtime.state
     prompt = state["messages"][-1] 
     planner_state = state["planner_state"]
-    tracking_state = state["tracking_state"]
+    commits_msg_sha = state["commits_msg_sha"]
+    last_diff = state["last_diff"]
+    files = state["files"]
 
     if not planner_state.specific_plan:
         return Command(update={"messages": [ToolMessage(
             content="modify_tasks_status ERROR: there is no plan yet. The planner has to create one first.",
             tool_call_id=runtime.tool_call_id,)]})
-    if not tracking_state.commits_msg_sha and not tracking_state.last_diff and not tracking_state.files:
+    if not commits_msg_sha and not last_diff and not files:
         return Command(update={"messages": [ToolMessage(
             content="modify_tasks_status ERROR: no commit data. Call get_commit_messages first.",
             tool_call_id=runtime.tool_call_id,)]})
@@ -237,25 +237,28 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
         for task in phase.tasks
     )
     commits_text = "\n".join(
-        f"{c.commit_sha} | {c.commit_message}" for c in tracking_state.commits_msg_sha
+        f"{c.commit_sha} | {c.commit_message}" for c in commits_msg_sha
     )
 
-    updater = llm.with_structured_output(schemas.TaskStatusUpdates)
-    result = updater.invoke([
-        {"role": "system", "content": (f'''
-            You update task statuses. Each task line is: phase_id | task_id | name | current status.
-            Based on the user prompt and/or commit messages and/or diff (one may be empty), return an update only for tasks
-            the evidence clearly shows are in_progress or done. Omit every task you are unsure about. Current tasks, commit msgs,
-            diff and files listed below are empty if tracking agent decided they are not relevant. Focus only on given info.
-            CURRENT TASKS: {tasks_text} 
-            COMMITS MESSAGES: {commits_text} 
-            DIFF OF TWO FILES: {tracking_state.last_diff} 
-            RETRIVED FILES: {tracking_state.files}'''
-        )},
-        {"role": "user", "content": (
-            f"USER PROMPT: {prompt}"
-        )},
-    ])
+    updater = argon_llm.with_structured_output(schemas.TaskStatusUpdates)
+    with get_usage_metadata_callback() as cb:
+        result = updater.invoke([
+            {"role": "system", "content": (f'''
+                You update task statuses. Each task line is: phase_id | task_id | name | current status.
+                Based on the user prompt and/or commit messages and/or diff (one may be empty), return an update only for tasks
+                the evidence clearly shows are in_progress or done. Omit every task you are unsure about. Current tasks, commit msgs,
+                diff and files listed below are empty if tracking agent decided they are not relevant. Focus only on given info.
+                CURRENT TASKS: {tasks_text} 
+                COMMITS MESSAGES: {commits_text} 
+                DIFF OF TWO FILES: {last_diff} 
+                RETRIVED FILES: {files}'''
+            )},
+            {"role": "user", "content": (
+                f"USER PROMPT: {prompt}"
+            )},
+        ])
+
+    print(f"modify_tasks_status TOKENS: {cb.usage_metadata}")
 
     #print(f"----RESULT {result}")
 
@@ -265,10 +268,10 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
     changed = []
     for update in result.updates:
         task = tasks.get((update.phase_id, update.task_id))
-        print(
-            f"TASK {update.phase_id}/{update.task_id}: "
-            f"{update.status} — {update.reason}"
-        )
+        #print(
+        #    f"TASK {update.phase_id}/{update.task_id}: "
+        #    f"{update.status} — {update.reason}"
+        #)
         if task is None or task.status == update.status:
             continue
         task.status = update.status
@@ -278,9 +281,7 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
             "Task status verification completed successfully. "
             "All proposed statuses are already set. "
             "No further update is needed for these tasks."))
-    print(f"----SUMMARY {summary}")
-    #print(f"----NEW PLAN {new_plan}")
-    #print(f"----NEW PLAN TYPE {type(new_plan)}")
+    #print(f"----SUMMARY {summary}")
 
     previous_plans = list(state.get("previous_plans", []))
     next_id = max((plan_id for plan_id, _ in previous_plans), default=-1) + 1
@@ -302,7 +303,6 @@ def list_repo_files(runtime: ToolRuntime):
     email = state.get("email")
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
-    tracking_state = state["tracking_state"]
     list_of_files = None
 
     if not gh_data:
@@ -331,11 +331,9 @@ def list_repo_files(runtime: ToolRuntime):
             "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]
         })
 
-    updated_tracking = tracking_state.model_copy(update={"list_files": list_of_files})
-
     return Command(update={
         "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
-        "tracking_state": updated_tracking,
+        "list_of_files": list_of_files,
     })
 
 @tool
@@ -347,7 +345,6 @@ def read_repo_file(path: str, runtime: ToolRuntime):
     gh_data = storage.get_github_token(email) if email else None
     repo = state.get("github_repo")
     path = path.strip("/")
-    tracking_state = state["tracking_state"]
     #print(f"----PATH {path}")
     blocked = [b.lower() for b in state.get("blocked_files", [])]
     #print(f"----BLOCKED files {blocked}")
@@ -390,19 +387,14 @@ def read_repo_file(path: str, runtime: ToolRuntime):
         return Command(update={"messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)]})
 
     updated_files = (
-        tracking_state.files
-        + f"\n\n--- FILE: {path} ---\n"
+        f"\n\n--- FILE: {path} ---\n"
         + files
         + f"\n--- END FILE: {path} ---"
     )
 
-    updated_tracking = tracking_state.model_copy(
-        update={"files": updated_files}
-    )
-
     return Command(update={
         "messages": [ToolMessage(content=text, tool_call_id=runtime.tool_call_id)],
-        "tracking_state": updated_tracking,})
+        "files": updated_files,})
 
 @tool
 def create_notion_report(runtime: ToolRuntime):
@@ -415,19 +407,22 @@ def create_notion_report(runtime: ToolRuntime):
     if not notion_data:
         text = "ERROR: Notion is not connected. Ask the user to log in with Google and connect Notion in the sidebar."
     else:
-        report = llm.invoke([
-            {"role": "system", "content": (
-                "You create a report of what was done by a user. Respond ONLY in Markdown, "
-                "without code fences. Use '# heading' for the title. Base the report on the "
-                "planner's plan and what the user has done. Include core facts about the project "
-                "from the interview agent state."
-            )},
-            {"role": "user", "content": (
-                f"Conversation history: {state['messages']}, "
-                f"Interview agent state: {state['interview_state']}, "
-                f"Planner agent state: {state['planner_state']}"
-            )},
-        ])
+        with get_usage_metadata_callback() as cb:
+            report = lite_llm.invoke([
+                {"role": "system", "content": (
+                    "You create a report of what was done by a user. Respond ONLY in Markdown, "
+                    "without code fences. Use '# heading' for the title. Base the report on the "
+                    "planner's plan and what the user has done. Include core facts about the project "
+                    "from the interview agent state."
+                )},
+                {"role": "user", "content": (
+                    f"Conversation history: {state['messages']}, "
+                    f"Interview agent state: {state['interview_state']}, "
+                    f"Planner agent state: {state['planner_state']}"
+                )},
+            ])
+
+        print(f"create_notion_report TOKENS: {cb.usage_metadata}")
 
         #print(f"----RESPONSE {report.content[0]['text']}")
 

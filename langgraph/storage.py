@@ -47,13 +47,12 @@ def state_to_json(state):
         "github_repo": state.get("github_repo", ""),
         "interview_state": _dump(state.get("interview_state")),
         "planner_state": _dump(state.get("planner_state")),
-        "tracking_state": _dump(state.get("tracking_state")),
-        "previous_plans": [
-            [plan_id, _dump(plan)]
-            for plan_id, plan in state.get("previous_plans", [])
-        ],
+        "last_diff": state.get("last_diff", ""),
+        "commits_msg_sha": [_dump(commit) for commit in state.get("commits_msg_sha", [])],
+        "files": state.get("files", ""),
+        "list_of_files": state.get("list_of_files", []),
+        "previous_plans": [[plan_id, _dump(plan)]for plan_id, plan in state.get("previous_plans", []) ],
     }
-
 
 def state_from_json(raw):
     """JSON-compatible dictionary -> Graph state."""
@@ -71,13 +70,12 @@ def state_from_json(raw):
         "github_repo": d.get("github_repo", ""),
         "interview_state": schemas.InterviewState.model_validate(d.get("interview_state", {})),
         "planner_state": schemas.PlannerState.model_validate(d.get("planner_state", {})),
-        "tracking_state": schemas.TrackingState.model_validate( d.get("tracking_state", {})),
-        "previous_plans": [
-            (plan_id, schemas.PlannerState.model_validate(plan))
-            for plan_id, plan in d.get("previous_plans", [])
-        ],
+        "last_diff": d.get("last_diff", ""),
+        "commits_msg_sha": [schemas.CommitsMsgSha.model_validate(commit) for commit in d.get("commits_msg_sha", [])],
+        "files": d.get("files", ""),
+        "list_of_files": d.get("list_of_files", []),
+        "previous_plans": [(plan_id, schemas.PlannerState.model_validate(plan)) for plan_id, plan in d.get("previous_plans", [])],
     }
-
 
 # ---------------------------------------------------------- operations --
 

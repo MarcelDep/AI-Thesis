@@ -3,25 +3,32 @@ import config
 import schemas
 from datetime import date
 from langchain.agents import create_agent
-from langchain.agents.middleware import dynamic_prompt, ModelRequest
+from langchain.agents.middleware import dynamic_prompt
 from langchain.agents.structured_output import ToolStrategy
-from langchain.messages import AIMessage, HumanMessage, SystemMessage
+from langchain.messages import AIMessage
+from langgraph.types import Overwrite
+from langchain_core.callbacks import get_usage_metadata_callback
 
 interview_agent_tools = [tools.create_notion_report]
 planner_agent_tools = [tools.create_notion_report, tools.get_previous_plan]
 tracking_agent_tools = [tools.get_commit_messages, tools.get_commit_diff, tools.modify_tasks_status, tools.create_notion_report, tools.list_repo_files, tools.read_repo_file]
 
-llm = config.llm
+lite_llm = config.lite_llm
+
+argon_llm = config.argon_llm
 
 def extract_interview_state(state: schemas.State) -> schemas.InterviewState:
     current = state["interview_state"]
     user_text = state["messages"][-1].content
 
-    extract_llm = llm.with_structured_output(schemas.InterviewExtraction)
-    extracted = extract_llm.invoke([
-        {"role": "system", "content": "You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."},
-        {"role": "user", "content": f"User prompt from which you're supposed to extract info: {user_text}"},
-    ])
+    extract_llm = lite_llm.with_structured_output(schemas.InterviewExtraction)
+    with get_usage_metadata_callback() as cb:
+        extracted = extract_llm.invoke([
+            {"role": "system", "content": "You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."},
+            {"role": "user", "content": f"User prompt from which you're supposed to extract info: {user_text}"},
+        ])
+
+    print(f"INTERVIEW EXTRACTION TOKENS: {cb.usage_metadata}")
 
     new_values = {k: v for k, v in extracted.model_dump().items() if v.strip()}
     updated = current.model_copy(update=new_values)
@@ -31,21 +38,21 @@ class Agent():
     def response(self, state: schemas.State):
         prompt = state["messages"][-1]
         if state["choosed_agent"] == "tracking_agent":
-            state["tracking_state"] = state["tracking_state"].model_copy(
-                update={
-                    "commits_msg_sha": [],
-                    "last_diff": "",
-                    "files": "",
-                    "list_of_files": [],
-                }
-            ) 
-        print(f'----AGENT {state["choosed_agent"]} will respond')
-        result = self.agent.invoke(
-            {**state, "messages": [{"role": "user", "content": prompt.content}],  self.messages: state.get(self.messages, []) + [prompt]},
-            config={"configurable": {"thread_id": state.get("thread_id", "default")}},
-        )
+            state.update({
+                "commits_msg_sha": [],
+                "last_diff": "",
+                "files": "",
+                "list_of_files": [],
+            })
+        
+        with get_usage_metadata_callback() as cb:
+            result = self.agent.invoke(
+                {**state, "messages": [{"role": "user", "content": prompt.content}],  self.messages: state.get(self.messages, []) + [prompt]},
+                config={"configurable": {"thread_id": state.get("thread_id", "default")}},
+            )
 
-        #print(f"----RESULT {result.get('structured_response')}")
+        print(f"{state["choosed_agent"]} TOKENS: {cb.usage_metadata}")
+
         structured_output = result.get("structured_response")
         response = {
             "reply": structured_output.content,
@@ -58,7 +65,10 @@ class Agent():
         }
 
         if state["choosed_agent"] == "tracking_agent":
-            response["tracking_state"] = result.get("tracking_state", state.get("tracking_state"))
+            response["commits_msg_sha"] = result.get("commits_msg_sha", [])
+            response["last_diff"] = Overwrite(result.get("last_diff", ""))
+            response["files"] = Overwrite(result.get("files", ""))
+            response["list_of_files"] = result.get("list_of_files", [])
             response["planner_state"] = result.get("planner_state", state.get("planner_state"))
             response["previous_plans"] = result.get("previous_plans", state.get("previous_plans", []))
 
@@ -91,7 +101,7 @@ def router(state: schemas.State):
         f"\nPlans that planner agent has made: {planner_agent_state}"
     )
 
-    router_llm = llm.with_structured_output(schemas.RouterResponse)
+    router_llm = lite_llm.with_structured_output(schemas.RouterResponse)
 
     #for msg in state["messages"][-6:]:
         #print(f"{msg.type.upper()}: {msg.content}")
@@ -101,8 +111,12 @@ def router(state: schemas.State):
         {"role": msg.type, "content": msg.content}
         for msg in state["messages"][-6:]]
 
-    decision = router_llm.invoke(messages)
-    print(f"----ROUTER picked {decision.choosed_agent} to respond because {decision.justification}")
+    with get_usage_metadata_callback() as cb:
+        decision = router_llm.invoke(messages)
+
+    print(f"ROUTER TOKENS: {cb.usage_metadata}")
+
+    #print(f"----ROUTER picked {decision.choosed_agent} to respond because {decision.justification}")
     update["choosed_agent"] = decision.choosed_agent
     return update
 
@@ -126,7 +140,7 @@ Current date: {date.today()}.
 
     def __init__(self):
         self.agent = create_agent(
-            model=llm, 
+            model=lite_llm, 
             tools=interview_agent_tools,
             middleware=[self.dynamic_system_prompt],
             response_format=ToolStrategy(schemas.AgentResponse),
@@ -138,11 +152,14 @@ Current date: {date.today()}.
         current = state["interview_state"]
         user_text = state["messages"][-1].content
 
-        extract_llm = llm.with_structured_output(schemas.InterviewExtraction)
-        extracted = extract_llm.invoke([
-            {"role": "system", "content": "You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."},
-            {"role": "user", "content": f"User prompt from which you're supposed to extract info: {user_text}"},
-        ])
+        extract_llm = lite_llm.with_structured_output(schemas.InterviewExtraction)
+        with get_usage_metadata_callback() as cb:
+            extracted = extract_llm.invoke([
+                {"role": "system", "content": "You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields."},
+                {"role": "user", "content": f"User prompt from which you're supposed to extract info: {user_text}"},
+            ])
+
+        print(f"INTERVIEW EXTRACTION TOKENS: {cb.usage_metadata}")
 
         new_values = {k: v for k, v in extracted.model_dump().items() if v.strip()}
         updated = current.model_copy(update=new_values)
@@ -169,7 +186,7 @@ Current date:{date.today()}
 
     def __init__(self):
         self.agent = create_agent(
-            model=llm, 
+            model=argon_llm, 
             tools=planner_agent_tools,
             middleware=[self.dynamic_system_prompt],
             response_format=ToolStrategy(schemas.AgentResponse),
@@ -181,15 +198,18 @@ Current date:{date.today()}
         #print(f'----AGENT {state["choosed_agent"]} response will be extracted to its state')
         prompt = state["messages"][-1]
         plan_in_state = state["planner_state"]
-        extract_llm = llm.with_structured_output(schemas.PlannerExtraction)
+        extract_llm = argon_llm.with_structured_output(schemas.PlannerExtraction)
 
-        response = extract_llm.invoke([
-            {
-                "role": "system",
-                "content": f"You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields. If user ask about modification of specific plan then remember to change in state only this part of plan and to keep the rest unchanged"
-            },
-            {"role": "user", "content": f"PROMPT {prompt}. CURRENT PLAN IN STATE: {plan_in_state}. Agent answer you're supposed to extract info form - {generated_answer.content}."}
-        ])
+        with get_usage_metadata_callback() as cb:
+            response = extract_llm.invoke([
+                {
+                    "role": "system",
+                    "content": f"You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields. If user ask about modification of specific plan then remember to change in state only this part of plan and to keep the rest unchanged"
+                },
+                {"role": "user", "content": f"PROMPT {prompt}. CURRENT PLAN IN STATE: {plan_in_state}. Agent answer you're supposed to extract info form - {generated_answer.content}."}
+            ])
+
+        print(f"PLANNER EXTRACTION TOKENS: {cb.usage_metadata}")      
 
         #print(f"----EXTRACTION {response}")
 
@@ -230,7 +250,7 @@ Current date:{date.today()}
 
     def __init__(self):
         self.agent = create_agent(
-            model=llm, 
+            model=argon_llm, 
             tools=tracking_agent_tools,
             middleware=[self.dynamic_system_prompt],
             response_format=ToolStrategy(schemas.AgentResponse),

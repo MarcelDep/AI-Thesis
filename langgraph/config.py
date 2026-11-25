@@ -302,7 +302,8 @@ Do not choose agents based only on individual keywords.]
 #Examples of your conversations with user: {tracking_examples}
 
 LLM_CONFIG = {
-    "model": "gemini-3.1-flash-lite",
+    "lite_model": "gemini-3.1-flash-lite",
+    "argon_model": "gemini-4-argon",
     "model_provider": "google_genai",
     "max_output_tokens": 2048,
     "router_instruction": f"{router_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {router_info['agent_duties']}. {additional_router_info}. Examples of your conversations with user: {router_examples}",
@@ -311,7 +312,12 @@ LLM_CONFIG = {
     "tracking_agent_instruction": f"{tracking_agent_info['agent_description']}. {agent_info['project_description']}. There are {agent_info['amount_of_agents']} agents in this app - {agent_info['agents_description']}. {tracking_agent_info['agent_duties']}. {additional_tracking_agent_info}.",    
 }
 
-llm = init_chat_model(
-    LLM_CONFIG["model"],
+lite_llm = init_chat_model(
+    LLM_CONFIG["lite_model"],
+    model_provider=LLM_CONFIG["model_provider"],
+)
+
+argon_llm = init_chat_model(
+    LLM_CONFIG["argon_model"],
     model_provider=LLM_CONFIG["model_provider"],
 )
