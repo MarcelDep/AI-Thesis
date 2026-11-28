@@ -61,18 +61,36 @@ def user_info(token: str):
     return response.json()
 
 def list_repositories(token: str):
-    response = requests.get(
-        "https://api.github.com/user/repos",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2026-03-10",
-        },
-        timeout=15
-    )
-    json_responses = response.json()
-    list_of_repos = [json_responses[repo_id]["name"] for repo_id in range(len(json_responses))]
-    return list_of_repos
+    repos = []
+    page = 1
+
+    while True:
+        response = requests.get(
+            "https://api.github.com/user/repos",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2026-03-10",
+            },
+            params={
+                "visibility": "all",
+                "per_page": 100,
+                "page": page,
+            },
+            timeout=15,
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+        repos.extend(repo["name"] for repo in data)
+
+        if len(data) < 100:
+            break
+
+        page += 1
+
+    return sorted(repos)
 
 def list_files(email: str, token: str, repo: str):
     gh_data = storage.get_github_token(email) if email else None
