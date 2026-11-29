@@ -48,7 +48,6 @@ class Agent():
         with get_usage_metadata_callback() as cb:
             result = self.agent.invoke(
                 {**state, "messages": [{"role": "user", "content": prompt.content}],  self.messages: state.get(self.messages, []) + [prompt]},
-                config={"configurable": {"thread_id": state.get("thread_id", "default")}},
             )
 
         print(f"{state["choosed_agent"]} TOKENS: {cb.usage_metadata}")

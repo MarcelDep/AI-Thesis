@@ -3,7 +3,6 @@ import schemas
 import requests
 import storage
 import github_oauth
-import streamlit as st
 from   langchain_core.tools import tool
 from   langgraph.types      import Command
 from   langchain.tools      import ToolRuntime
@@ -260,18 +259,12 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
 
     print(f"modify_tasks_status TOKENS: {cb.usage_metadata}")
 
-    #print(f"----RESULT {result}")
-
     new_plan = planner_state.model_copy(deep=True)
     tasks = {(phase.phase_id, task.task_id): task for phase in new_plan.specific_plan for task in phase.tasks}
 
     changed = []
     for update in result.updates:
         task = tasks.get((update.phase_id, update.task_id))
-        #print(
-        #    f"TASK {update.phase_id}/{update.task_id}: "
-        #    f"{update.status} — {update.reason}"
-        #)
         if task is None or task.status == update.status:
             continue
         task.status = update.status
@@ -281,7 +274,6 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
             "Task status verification completed successfully. "
             "All proposed statuses are already set. "
             "No further update is needed for these tasks."))
-    #print(f"----SUMMARY {summary}")
 
     previous_plans = list(state.get("previous_plans", []))
     next_id = max((plan_id for plan_id, _ in previous_plans), default=-1) + 1
@@ -403,6 +395,14 @@ def create_notion_report(runtime: ToolRuntime):
     state = runtime.state
     email = state.get("email")
     notion_data = storage.get_notion_token(email) if email else None
+    current_agent = state.get("choosed_agent")
+    match current_agent: 
+        case "interview_agent":
+            conv_history = state["interview_messages"]
+        case "planner_agent":
+            conv_history = state["planner_messages"]
+        case "tracking_agent":
+            conv_history = state["tracking_messages"]
 
     if not notion_data:
         text = "ERROR: Notion is not connected. Ask the user to log in with Google and connect Notion in the sidebar."
@@ -416,15 +416,13 @@ def create_notion_report(runtime: ToolRuntime):
                     "from the interview agent state."
                 )},
                 {"role": "user", "content": (
-                    f"Conversation history: {state['messages']}, "
+                    f"Conversation history: {conv_history}, "
                     f"Interview agent state: {state['interview_state']}, "
                     f"Planner agent state: {state['planner_state']}"
                 )},
             ])
 
         print(f"create_notion_report TOKENS: {cb.usage_metadata}")
-
-        #print(f"----RESPONSE {report.content[0]['text']}")
 
         response = requests.post(
             "https://api.notion.com/v1/pages",
@@ -435,8 +433,6 @@ def create_notion_report(runtime: ToolRuntime):
             json={"markdown": report.content[0]["text"]},
             timeout=30,
         )
-
-        #print("----NOTION:", response.status_code, response.text[:500])
 
         if response.status_code == 401:
             storage.delete_notion_token(email)

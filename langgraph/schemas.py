@@ -19,7 +19,6 @@ class GeneralPlan(BaseModel):
 
 class SpecificTask(BaseModel):
     phase_id: int
-    phase_name: str
     tasks: list[Task]
 
 class CommitsMsgSha(BaseModel):
@@ -76,7 +75,6 @@ class PlannerExtraction(BaseModel):
     specific_plan: list[SpecificTask] = Field(..., description="""
         list of objects, each with:
             "phase_id" - id of phase specific task belong to
-            "sub_phase_name" - name of this phase inside general phase
             "tasks" - list of Task object, each containt:
                 "task_id" - uniqe id of task for every phase
                 "task_name" - name of the task
@@ -110,9 +108,6 @@ class State(AgentState):
     interview_messages: Annotated[list, add_messages]
     planner_messages: Annotated[list, add_messages]
     tracking_messages: Annotated[list, add_messages]
-    interview_conv_summary: Annotated[list, add_messages]
-    planner_conv_summary: Annotated[list, add_messages]
-    tracking_conv_summary: Annotated[list, add_messages]
     choosed_agent: str
     update_state: bool
     interview_state: InterviewState
@@ -124,7 +119,6 @@ class State(AgentState):
     github_repo: str = ""
     email: str = ""
     blocked_files: list[str]
-    thread_id: str
     previous_plans: list[tuple[int, PlannerState]]
     reply: str
     restored: bool

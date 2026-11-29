@@ -8,7 +8,7 @@ agents_characteristic = {
 }
 
 agent_info = {
-    "project_description": "You are part of a chatbot in an application that uses AI to make it easier for users to complete IT projects",
+    "project_description": "You are part of a chatbot in an application that uses AI to make it easier for users to manage their IT projects",
     "amount_of_agents": len(agents_characteristic),
     "agents_description": agents_characteristic,
 }

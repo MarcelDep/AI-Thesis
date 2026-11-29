@@ -222,56 +222,6 @@ def render_planner(state, version):
 
         updated_general = edited_general.to_dict("records")
 
-    # ---------------- Specific plan: phases ----------------
-
-    if specific:
-        st.markdown("**Specific plan – phases**")
-
-        # Edytujemy fazy oddzielnie.
-        # Dzięki temu można zmienić nazwę fazy nawet wtedy,
-        # gdy nie zawiera ona jeszcze żadnych zadań.
-
-        phase_rows = []
-
-        for index, phase in enumerate(specific):
-            row = {
-                "_phase_index": index,
-                **{
-                    key: value
-                    for key, value in phase.items()
-                    if key != "tasks"
-                },
-            }
-
-            phase_rows.append(row)
-
-        phase_df = pd.DataFrame(phase_rows)
-
-        edited_phases = st.data_editor(
-            phase_df,
-            key=f"phases_editor_{version}",
-            use_container_width=True,
-            hide_index=True,
-            disabled=get_locked_columns(
-                phase_df,
-                extra=["_phase_index"],
-            ),
-            column_config={
-                "_phase_index": None,
-            },
-            num_rows="fixed",
-        )
-
-        # Przenosimy zmiany faz do oryginalnej struktury.
-        for _, row in edited_phases.iterrows():
-            index = int(row["_phase_index"])
-
-            for key, value in row.items():
-                if key in LOCKED_ID_FIELDS or key == "_phase_index":
-                    continue
-
-                updated_specific[index][key] = value
-
         # ---------------- Specific plan: tasks ----------------
 
         st.markdown("**Specific plan – tasks**")
