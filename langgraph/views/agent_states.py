@@ -279,35 +279,6 @@ def render_planner(state, version):
 
     return updated_general, updated_specific
 
-
-# ==================================================
-# TRACKING
-# ==================================================
-
-def render_tracking(state, version):
-    data = to_dict(state.get("tracking_state"))
-
-    commits = data.get("commits_msg_sha", [])
-
-    if not commits and not data.get("last_diff"):
-        st.info("No tracking data yet.")
-        return data
-
-    if commits:
-        st.markdown("**Fetched commits**")
-
-        st.dataframe(
-            pd.DataFrame(commits),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-    if data.get("last_diff"):
-        with st.expander("Last fetched diff"):
-            st.code(data["last_diff"], language="diff")
-
-    return data
-
 # ==================================================
 # MAIN
 # ==================================================
@@ -331,9 +302,6 @@ updated_interview = render_interview(state, version)
 
 st.subheader("Planner agent")
 updated_general, updated_specific = render_planner(state, version)
-
-st.subheader("Tracking agent")
-updated_tracking = render_tracking(state, version)
 
 st.divider()
 

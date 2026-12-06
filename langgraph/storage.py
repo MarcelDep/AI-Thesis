@@ -1,17 +1,12 @@
-
-import json
 import os
 from datetime import datetime, timezone
-
 from dotenv import load_dotenv
 from supabase import create_client
-
 from langchain_core.messages import (
     convert_to_messages,
     messages_from_dict,
     messages_to_dict,
 )
-
 import schemas
 
 
@@ -81,6 +76,8 @@ def state_from_json(raw):
 
 def save_conversation(conv_id, email, chat, state):
     """Creates or updates a conversation. Returns conversation ID."""
+    from auth import require_role
+    require_role("user")
 
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 

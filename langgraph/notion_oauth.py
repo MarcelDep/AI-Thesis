@@ -10,6 +10,8 @@ CLIENT_SECRET = os.getenv("NOTION_CLIENT_SECRET")
 REDIRECT_URI = os.getenv("REDIRECT_URI")
 
 def get_notion_auth_url(state: str):
+    from auth import require_role
+    require_role("user")
     params = {
         "client_id": CLIENT_ID,
         "response_type": "code",

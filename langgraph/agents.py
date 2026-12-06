@@ -127,11 +127,9 @@ class InterviewAgent(Agent):
         interview_agent_state = request.state.get("interview_state")
         interview_messages = request.state.get("interview_messages")
         interview_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("interview_messages", []))
-        interview_summary = request.state.get("interview_conv_summary")
         system_prompt = config.LLM_CONFIG["interview_agent_instruction"] + f"""\n
 Your history of conversation with user: {interview_messages}
 Information you've gathered by now: {interview_agent_state}
-Summary of previous messages with user: {interview_summary}
 Current date: {date.today()}.
         """
         #print(f"----SYSTEM PROMTP {system_prompt}")
@@ -172,12 +170,10 @@ class PlannerAgent(Agent):
         interview_agent_state = request.state.get("interview_state")
         planner_agent_state = request.state.get("planner_state")
         planner_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("planner_messages", []))
-        planner_summary = request.state.get("planner_conv_summary")
         system_prompt = config.LLM_CONFIG["planner_agent_instruction"] + f"""\n
 Information that interview agent gathered: {interview_agent_state}
 Your history of conversation with user: {planner_messages}
 Plans you've made by far: {planner_agent_state}
-Summary of previous messages with user: {planner_summary}
 Current date:{date.today()}
         """
         #print(f"----SYSTEM PROMTP {system_prompt}")
@@ -203,14 +199,17 @@ Current date:{date.today()}
             response = extract_llm.invoke([
                 {
                     "role": "system",
-                    "content": f"You are a data extraction assistant. Extract only the fields requested. Do not infer, expand, or add context. Return empty string for unknown fields. If user ask about modification of specific plan then remember to change in state only this part of plan and to keep the rest unchanged"
+                    "content": f"""You are a data extraction assistant. Extract only the fields requested. 
+                    Do not infer, expand, or add context. Return empty string for unknown fields. 
+                    If user ask about modification of specific plan then remember to change in state only this part of plan and to keep the rest unchanged
+                    CURRENT PLAN IN STATE: {plan_in_state}.
+                    Agent answer you're supposed to extract info form - {generated_answer.content}.
+                    """
                 },
-                {"role": "user", "content": f"PROMPT {prompt}. CURRENT PLAN IN STATE: {plan_in_state}. Agent answer you're supposed to extract info form - {generated_answer.content}."}
+                {"role": "user", "content": f"PROMPT {prompt}"}
             ])
 
-        print(f"PLANNER EXTRACTION TOKENS: {cb.usage_metadata}")      
-
-        #print(f"----EXTRACTION {response}")
+        print(f"PLANNER EXTRACTION TOKENS: {cb.usage_metadata}")
 
         replaced = AIMessage(
             content="Plan was modified - the newest version was saved to state. The previous one was archived.",
@@ -236,12 +235,10 @@ class TrackingAgent(Agent):
         interview_state = request.state.get("interview_state")
         planner_agent_state = request.state.get("planner_state")
         tracking_messages = "\n".join(f"{m.type}: {m.content}" for m in request.state.get("tracking_messages", []))
-        tracking_summary = request.state.get("tracking_conv_summary")
         system_prompt = config.LLM_CONFIG["tracking_agent_instruction"] + f"""\n
 Project characteristics gathered by interveiw agent {interview_state}
 Your history of conversation with user: {tracking_messages}
 Current plans made by planner agent: {planner_agent_state}.
-Summary of previous messages with user: {tracking_summary} 
 Current date:{date.today()}
         """
         #print(f"----SYSTEM PROMTP {system_prompt}")

@@ -21,16 +21,10 @@ def get_user_role():
 
 def require_role(required_role):
     role = get_user_role()
-
     if required_role == "admin" and role != "admin":
-        st.error("Access denied. Admin privileges required.")
-        st.stop()
-
+        raise PermissionError("Access denied. Admin privileges required.")
     if required_role == "user" and role == "guest":
-        st.error("Access denied. User or admin privileges required.")
-        st.stop()
-
+        raise PermissionError("Access denied. User or admin privileges required.")
     if require_role == "guest":
         pass
-
     return role

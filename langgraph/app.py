@@ -12,7 +12,7 @@ saved. Logged-in users additionally get saved history and the GitHub inputs.
 """
 import streamlit as st
 from dotenv import load_dotenv
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 import github_oauth
 import notion_oauth
 

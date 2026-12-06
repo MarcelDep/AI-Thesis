@@ -72,7 +72,6 @@ def initial_state():
         "github_repo": "",
         "email": "",
         "blocked_files": [],
-        "thread_id": str(uuid.uuid4()),
         "previous_plans": [],
         "reply": "",
         "restored": False,
@@ -191,9 +190,6 @@ def run_tracking_update(event):
     )
     
     email = state.get("email")
-
-    if email:
-        token = storage.get_github_token(email)
 
     if not full_repo or full_repo != event["repository_full_name"]:
         return False

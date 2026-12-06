@@ -11,7 +11,8 @@ CLIENT_SECRET = os.getenv("CLIENT_SECRET")
 REDIRECT_URI = os.getenv("REDIRECT_URI")
 
 def get_github_auth_url(state: str):
-
+    from auth import require_role
+    require_role("user")
     params = {
         "client_id": CLIENT_ID,
         "redirect_uri": REDIRECT_URI,

@@ -36,9 +36,10 @@ def get_previous_plan(runtime: ToolRuntime):
                 choose which archived plan version to load to context. Plan first in list is one archived
                 the longest time ago.
                 LAST 10 PLANS: {plans}
+                CONVERSATION: {state['planner_messages']}
                 '''
             )},
-            {"role": "user", "content": f"PROMPT {prompt} CONVERSATION: {state['planner_messages']}"},
+            {"role": "user", "content": f"PROMPT {prompt}"},
         ])
 
     print(f"get_previous_plan TOKENS: {cb.usage_metadata}")
@@ -148,9 +149,14 @@ def get_commit_diff(runtime: ToolRuntime):
             shas = extract_llm.invoke([
                 {
                     "role": "system",
-                    "content": f"You're extraction agent. Other agent decided that it needs to get diff of two github commits. Based on conversation history, user prompt and list of commit messages pick base_sha and head_sha values. Both base_sha and head_sha are sha's of commits from list. Base sha is base commit and changes in head sha will be compared to base sha commit."
+                    "content": f"""You're extraction agent. Other agent decided that it needs to get diff of two github commits. 
+                    Based on conversation history, user prompt and list of commit messages pick base_sha and head_sha values. 
+                    Both base_sha and head_sha are sha's of commits from list. Base sha is base commit and changes in head sha will be compared to base sha commit.
+                    CONVERSATION HISTORY: {state['tracking_messages']}
+                    LIST OF COMMITS AND THEIR SHAs {commits_msg_sha}
+                    """
                 },
-                {"role": "user", "content": f"CONVERSATION HISTORY: {state['messages']}, USER_PROMPT: {prompt}, LIST OF COMMITS AND THEIR SHAs {commits_msg_sha}"}
+                {"role": "user", "content": f"USER_PROMPT: {prompt}"}
             ])
 
         print(f"get_commit_diff TOKENS: {cb.usage_metadata}")
@@ -170,11 +176,11 @@ def get_commit_diff(runtime: ToolRuntime):
         elif response.status_code != 200:
             text = f"ERROR {response.status_code}: {response.text[:300]}"
         else:
-            blocked = [block.lower() for block in state.get("blocked_files", [])]
+            blocked = state.get("blocked_files", [])
             visible = [
                 f for f in response.json()["files"]
-                if f["filename"].lower() not in blocked
-                and (f.get("previous_filename") or "").lower() not in blocked
+                if f["filename"] not in blocked
+                and (f.get("previous_filename") or "") not in blocked
             ]
             diff = "\n\n".join(
                 f"--- Files: {f['filename']} ({f['status']})\n{f.get('patch', '[no textual patch]')}"
@@ -305,7 +311,6 @@ def list_repo_files(runtime: ToolRuntime):
         try:
             files = github_oauth.list_files(email, gh_data["access_token"], repo)
             blocked = state.get("blocked_files", [])
-            #print(f"----BLOCKED files {blocked}")
             list_of_files = [f for f in files if f not in blocked]
             text = (
                 f"Repository files ({len(list_of_files)}):\n"
@@ -338,7 +343,7 @@ def read_repo_file(path: str, runtime: ToolRuntime):
     repo = state.get("github_repo")
     path = path.strip("/")
     #print(f"----PATH {path}")
-    blocked = [b.lower() for b in state.get("blocked_files", [])]
+    blocked = state.get("blocked_files", [])
     #print(f"----BLOCKED files {blocked}")
     files = None
 
@@ -346,7 +351,7 @@ def read_repo_file(path: str, runtime: ToolRuntime):
         text = "ERROR: GitHub is not connected. Ask the user to log in with Google and connect GitHub in the sidebar."
     elif not repo:
         text = "ERROR: GitHub repo is not set. Ask the user to choose it in the sidebar."
-    elif path.lower() in blocked:
+    elif path in blocked:
         text = f"ERROR: Access to '{path}' is not allowed by the user. Do not retry; tell the user."
     else:
         response = requests.get(
@@ -414,12 +419,11 @@ def create_notion_report(runtime: ToolRuntime):
                     "without code fences. Use '# heading' for the title. Base the report on the "
                     "planner's plan and what the user has done. Include core facts about the project "
                     "from the interview agent state."
-                )},
-                {"role": "user", "content": (
-                    f"Conversation history: {conv_history}, "
-                    f"Interview agent state: {state['interview_state']}, "
+                    f"Conversation history: {conv_history}"
+                    f"Interview agent state: {state['interview_state']}"
                     f"Planner agent state: {state['planner_state']}"
                 )},
+                {"role": "user", "content": f"PROMPT {state["messages"]}"},
             ])
 
         print(f"create_notion_report TOKENS: {cb.usage_metadata}")

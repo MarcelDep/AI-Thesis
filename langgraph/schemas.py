@@ -93,7 +93,7 @@ class TrackingShaExtraction(BaseModel):
 class TaskStatusUpdate(BaseModel):
     phase_id: int = Field(..., description="phase_id of the phase the task belongs to")
     task_id: int = Field(..., description="task_id of the task inside that phase")
-    status: Literal["in_progress", "done"] = Field(..., description="New status, only if the evidence clearly shows it")
+    status: Literal["in_progress", "done", "not_started"] = Field(..., description="New status, only if the evidence clearly shows it")
     reason: str = Field(description=("Brief justification based on concrete repository evidence, such as a commit, filename, or implemented functionality."))   
 
 class TaskStatusUpdates(BaseModel):
