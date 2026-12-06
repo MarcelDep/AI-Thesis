@@ -44,6 +44,7 @@ def get_previous_plan(runtime: ToolRuntime):
 
     print(f"get_previous_plan TOKENS: {cb.usage_metadata}")
 
+    # Checking which plan to load was implemented with AI
     plan_id = result.plan_id
     plan_to_load = next(((pid, plan) for pid, plan in plans if pid == plan_id), None)
     #print(f"Restored plan no. {plan_id}")
@@ -176,6 +177,7 @@ def get_commit_diff(runtime: ToolRuntime):
         elif response.status_code != 200:
             text = f"ERROR {response.status_code}: {response.text[:300]}"
         else:
+            # Filtering blocked files in this tool was implemented with AI
             blocked = state.get("blocked_files", [])
             visible = [
                 f for f in response.json()["files"]
@@ -268,6 +270,7 @@ def modify_tasks_status(runtime: ToolRuntime) -> dict:
     new_plan = planner_state.model_copy(deep=True)
     tasks = {(phase.phase_id, task.task_id): task for phase in new_plan.specific_plan for task in phase.tasks}
 
+    # This loop was implemented with AI
     changed = []
     for update in result.updates:
         task = tasks.get((update.phase_id, update.task_id))

@@ -10,7 +10,7 @@ from langchain_core.messages import HumanMessage
 
 graph = graph_module.graph
 
-# ------------------------------------------------------------------ helpers --
+# Implemented with AI
 class Tee:
     """Copies everything written to stdout into a buffer (and still prints to the terminal)."""
 
@@ -33,7 +33,7 @@ class Tee:
         text, self._buf = "".join(self._buf), []
         return [line for line in text.splitlines() if line.strip()]
 
-
+# Implemented with AI
 def to_dict(obj):
     """State fields can be pydantic objects or plain dicts, handle both."""
     if obj is None:
@@ -91,6 +91,7 @@ def init_session():
         st.session_state.chat = []
         st.session_state.trace = []
 
+# Implemented with AI
 def reset_conversation():
     """Starts a new, empty conversation (the old one stays in the history)."""
     st.session_state.graph_state = initial_state()
@@ -100,6 +101,7 @@ def reset_conversation():
     st.session_state.gh_repo = None
     st.session_state.pop("_gh_repo_widget", None)
 
+# Implemented with AI
 def load_conversation(conv_id):
     """Opens a saved conversation of the logged-in user."""
     email = current_email()
@@ -116,7 +118,7 @@ def load_conversation(conv_id):
     st.session_state.gh_repo = state.get("github_repo") or None
     st.session_state.pop("_gh_repo_widget", None)
 
-# ---------------------------------------------------------------- graph run --
+# Implemented with AI
 def describe_node(node, update):
     text = f"node '{node}' finished"
     if isinstance(update, dict):
@@ -125,7 +127,6 @@ def describe_node(node, update):
         if node == "router" and update.get("choosed_agent"):
             text += f" -> router chose {update['choosed_agent']}"
     return text
-
 
 def run_turn(user_text):
     """Runs the graph for one user message, appends the reply to the chat and saves it (logged-in users)."""
@@ -136,7 +137,8 @@ def run_turn(user_text):
     state["github_repo"] = state.get("github_repo", "")
     state["email"] = st.user.email if st.user.is_logged_in else None
     state["blocked_files"] = st.session_state.get(f"blocked_{state['github_repo']}", [])
- 
+
+    # Running graph with stream was implemented with AI
     events, final = [], None
     tee = Tee(sys.stdout)
     try:
@@ -165,12 +167,12 @@ def run_turn(user_text):
     st.session_state.chat.append({"role": "assistant", "content": reply})
 
     email = current_email()
-    if email:                                            # guests are not saved
+    if email:
         try:
             st.session_state.conv_id = storage.save_conversation(
                 st.session_state.conv_id, email, st.session_state.chat, st.session_state.graph_state
             )
-        except Exception as exc:                         # a storage problem must not break the chat
+        except Exception as exc:
             print(f"----storage could not save the conversation: {exc}")
 
 def run_tracking_update(event):
@@ -216,11 +218,9 @@ def run_tracking_update(event):
         for result in graph.stream(state, stream_mode="values"):
             state = result
 
-    # Techniczna wiadomość nie zostaje w głównej historii rozmowy.
     state["messages"] = original_messages
     state["trigger_tracking"] = False
 
-    # Odpowiedź agenta trafia do widocznego czatu.
     reply = state.get("reply", "")
     if reply:
         st.session_state.chat.append({
@@ -240,6 +240,7 @@ def run_tracking_update(event):
         )
     return True
 
+# Implemented with AI
 def check_github_events():
     if st.session_state.busy:
         return

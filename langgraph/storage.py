@@ -9,9 +9,6 @@ from langchain_core.messages import (
 )
 import schemas
 
-
-# ---------------------------------------------------------- connection --
-
 load_dotenv(".supabase_creds")
 
 supabase = create_client(
@@ -19,15 +16,13 @@ supabase = create_client(
     os.environ["SUPABASE_KEY"],
 )
 
-
-# ---------------------------------------------------------- serialization --
-
+# Implemented with AI
 def _dump(model):
     if hasattr(model, "model_dump"):
         return model.model_dump()
     return model or {}
 
-
+# Implemented with AI
 def state_to_json(state):
     """Graph state -> JSON-compatible dictionary."""
 
@@ -49,6 +44,7 @@ def state_to_json(state):
         "previous_plans": [[plan_id, _dump(plan)]for plan_id, plan in state.get("previous_plans", []) ],
     }
 
+# Implemented with AI
 def state_from_json(raw):
     """JSON-compatible dictionary -> Graph state."""
 
@@ -72,8 +68,7 @@ def state_from_json(raw):
         "previous_plans": [(plan_id, schemas.PlannerState.model_validate(plan)) for plan_id, plan in d.get("previous_plans", [])],
     }
 
-# ---------------------------------------------------------- operations --
-
+# Implemented with AI
 def save_conversation(conv_id, email, chat, state):
     """Creates or updates a conversation. Returns conversation ID."""
     from auth import require_role
@@ -133,7 +128,7 @@ def list_conversations(email, limit=30):
 
     return response.data
 
-
+# Implemented with AI
 def load_conversation(conv_id, email):
     """Returns (chat, state) or None."""
 
@@ -156,7 +151,7 @@ def load_conversation(conv_id, email):
         state_from_json(row["state_json"]),
     )
 
-
+# Implemented with AI
 def remove_account(actor_role, target_user_id):
     """Deletes a user's conversations and Supabase Auth account."""
 
@@ -189,7 +184,8 @@ def create_state(email, state, provider="github"):
         "email": email,
         "provider": provider,
     }).execute()
-        
+
+# Implemented with AI
 def save_github_token(email, token, github_login):
     '''Saves GitHub access token (permanent, one row per user)'''
     supabase.table("github_tokens").upsert({
@@ -199,6 +195,7 @@ def save_github_token(email, token, github_login):
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }, on_conflict="email").execute()
 
+# Implemented with AI
 def pop_state(state,):
     '''Returns the state row and deletes it (one-time use). None if missing or expired.'''
     res = supabase.table("oauth_states").select("*").eq("state", state).execute()
@@ -222,6 +219,7 @@ def delete_conversation(conv_id, email):
     )
     return bool(response.data)
 
+# Implemented with AI
 def save_notion_token(email, data):
     '''Saves Notion token pair (one row per user). Works for code exchange and refresh.'''
     payload = {
@@ -233,7 +231,7 @@ def save_notion_token(email, data):
         "workspace_name": data.get("workspace_name"),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
-    payload = {k: v for k, v in payload.items() if v is not None}  # nie nadpisuj pól nullami
+    payload = {k: v for k, v in payload.items() if v is not None} 
     supabase.table("notion_tokens").upsert(payload, on_conflict="email").execute()
 
 
@@ -244,6 +242,7 @@ def get_notion_token(email):
 def delete_notion_token(email):
     supabase.table("notion_tokens").delete().eq("email", email).execute()
 
+# Implemented with AI
 def get_unprocessed_github_events(repo):
     response = (
         supabase.table("github_events")
@@ -256,6 +255,7 @@ def get_unprocessed_github_events(repo):
 
     return response.data
 
+# Implemented with AI
 def mark_github_event_processed(event_id):
     supabase.table("github_events").update({
         "processed_at": datetime.now(timezone.utc).isoformat()
