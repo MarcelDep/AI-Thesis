@@ -1,5 +1,7 @@
 from langchain.chat_models import init_chat_model
 
+# Prompts and conversation examples were made with AI
+
 agents_characteristic = {
     'router': '"router" analyses user needs and routes to the appropriate agent',
     'interview_agent': '"interview_agent" Interviews user to define project goals, technologies, working style and requirements',

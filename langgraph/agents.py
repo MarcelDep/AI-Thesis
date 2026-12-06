@@ -102,9 +102,6 @@ def router(state: schemas.State):
 
     router_llm = lite_llm.with_structured_output(schemas.RouterResponse)
 
-    #for msg in state["messages"][-6:]:
-        #print(f"{msg.type.upper()}: {msg.content}")
-
     messages = [
         {"role": "system", "content": system_prompt}] + [
         {"role": msg.type, "content": msg.content}

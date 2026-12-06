@@ -1,15 +1,3 @@
-"""
-Entrypoint of the multipage app.  Run:  streamlit run app.py
-
-Files (put them next to graph.py and schemas.py):
-    app.py                  <- this file: navigation, sidebar (login status, history, GitHub)
-    ui_common.py            <- shared helpers (session, running the graph, saving)
-    storage.py              <- SQLite conversation history (creates app.db, add it to .gitignore)
-    views/login.py, chat.py, agent_states.py, agent_trace.py, about.py
-
-All pages (Chat, Agent states, Agent trace, About) are open to guests, but nothing they write is
-saved. Logged-in users additionally get saved history and the GitHub inputs.
-"""
 import streamlit as st
 from dotenv import load_dotenv
 from datetime import datetime, timezone
@@ -30,6 +18,7 @@ code = st.query_params.get("code")
 state = st.query_params.get("state")
 oauth_error = st.query_params.get("error")
 
+# Checking GitHub or Notion authorization was succesful was implemented with AI
 if code or oauth_error:
     st.query_params.clear()
 
@@ -70,6 +59,7 @@ dt = datetime.now(timezone.utc).isoformat()
 logged_in = st.user.is_logged_in
 busy = st.session_state.busy
 
+# Icons were added with AI
 chat_page = st.Page("views/chat.py", title="Chat", icon="💬", default=True)
 states_page = st.Page("views/agent_states.py", title="Agent states", icon="📁")
 trace_page = st.Page("views/agent_trace.py", title="Agent trace", icon="🔍")
@@ -100,6 +90,7 @@ if logged_in:
         .execute()
     )
 
+    # Adding and modyfing last_updated was implemented with AI
     if user_response.data:
         role = user_response.data[0]["role"]
 
@@ -135,6 +126,7 @@ else:
         "Details": details,
     })
 
+# Conversation deletion was implemented with AI
 @st.dialog("Delete conversation")
 def confirm_delete_conversation(conv_id):
     st.warning(
@@ -191,7 +183,7 @@ with st.sidebar:
                 label = f"{conv['title']}  ·  {conv['updated_at'][:10]}"
 
                 col1, col2 = st.columns([5, 1], gap="small")
-
+                # Previous conversation vizualization was implemented with AI
                 with col1:
                     if st.button(
                         label,
@@ -234,7 +226,7 @@ with st.sidebar:
         
         if st.session_state.get("github_token"):
             token = st.session_state.github_token
-
+            # Loading available repos from connected GitHub account was implemented with AI
             try:
                 repos = github_oauth.list_repositories(token)
             except Exception:

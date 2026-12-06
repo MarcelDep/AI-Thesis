@@ -4,6 +4,8 @@ from langgraph.graph.message import add_messages
 from langchain.agents import AgentState
 import operator
 
+# Fields desciptions ware corrected by AI
+
 # Datatype
 class Task(BaseModel):
     task_id: int

@@ -17,6 +17,7 @@ users_response = (
 
 users_data = users_response.data
 
+# Table generion was implemented by AI
 if users_data:
     df = pd.DataFrame(users_data)
 
@@ -51,6 +52,7 @@ if users_data:
         admin_emails = {user["email"] for user in response.data}
         admin_count = len(admin_emails)
 
+        # Last admin checking was implemented with AI
         for index, row in edited_df.iterrows():
             old_role = df.loc[index, "role"]
             new_role = row["role"]
@@ -88,6 +90,7 @@ if users_data:
         key="delete_user_select"
     )
 
+    # Next function was used by AI
     selected_user = next(
         user for user in users_data
         if user["email"] == selected_email
@@ -107,6 +110,7 @@ if users_data:
         disabled=not confirm_delete
     ):
 
+        # Last admin condition was implemented with AI
         admins_response = (
             supabase.table("users")
             .select("email")
