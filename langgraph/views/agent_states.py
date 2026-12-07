@@ -10,7 +10,6 @@ import storage
 
 require_role("guest")
 
-
 STATUS_ICON = {
     "done": "✅",
     "in_progress": "🔄",

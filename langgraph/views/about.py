@@ -1,6 +1,8 @@
 import streamlit as st
 from auth import require_role
 
+# File generated with AI
+
 require_role("guest")
 
 ABOUT_MD = """
