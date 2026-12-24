@@ -2,7 +2,7 @@ import os
 import hmac
 import hashlib
 import json
-
+import cryptographic
 from fastapi import FastAPI, Request, HTTPException
 from dotenv import load_dotenv
 from supabase import create_client
@@ -63,10 +63,10 @@ async def github_webhook(request: Request):
         "event_type": event_type,
         "repository_id": repository.get("id"),
         "repository_full_name": repository.get("full_name"),
-        "branch": payload.get("ref"),
-        "before_sha": payload.get("before"),
-        "after_sha": payload.get("after"),
-        "payload": payload,
+        "branch": cryptographic.encrypt_text(payload.get("ref")),
+        "before_sha": cryptographic.encrypt_text(payload.get("before")),
+        "after_sha": cryptographic.encrypt_text(payload.get("after")),
+        "payload": cryptographic.encrypt_text(payload),
     }
 
     try:

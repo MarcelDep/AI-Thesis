@@ -8,8 +8,10 @@ services:
     env_file:
       - ./langgraph/.env
       - ./langgraph/.supabase_creds
-    secrets:
-      - api_key
+    volumes:
+      - ./langgraph:/app/langgraph
+    environment:
+      PYTHONUNBUFFERED: "1"
 
   smee:
     build:
@@ -27,7 +29,3 @@ services:
     env_file:
       - ./langgraph/.env
       - ./langgraph/.supabase_creds
-
-secrets:
-  api_key:
-    file: ./APIkey

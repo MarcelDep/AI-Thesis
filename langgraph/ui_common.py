@@ -174,6 +174,10 @@ def run_turn(user_text):
             )
         except Exception as exc:
             print(f"----storage could not save the conversation: {exc}")
+    print("Logged in:", st.user.is_logged_in)
+    print("Email available:", bool(st.user.email))
+    print("Current email available:", bool(email))
+
 
 def run_tracking_update(event):
     state = dict(st.session_state.graph_state)

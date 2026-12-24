@@ -41,7 +41,7 @@ router_info = {
     "agent_duties": "Your task is to decide which agent should responde to user prompt",
 }
 
-additional_router_info = f'Only switch to other agents from interview_agent when ALL of the fields in interview_state are non-empty strings: goal, technologies, deadline, working_style, requirements. If any of these fields are empty string "", keep using interview_agent regardless of what the conversation suggests. Do not infer that information is gathered from conversation text alone — check the actual state fields.'
+additional_router_info = f'Only switch to other agents from interview_agent when ALL of the fields in interview_state are non-empty strings: goal, technologies, deadline, working_style, requirements. If any of these fields are empty string "", keep using interview_agent regardless of what the conversation suggests. Do not infer that information is gathered from conversation text alone — check the actual state fields. Ask for all information you dont have at once.'
 additional_planner_info = """
 If the user asks about details of the general or specific plan,
 set update_state=True when the plan state needs to be modified.

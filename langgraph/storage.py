@@ -8,6 +8,8 @@ from langchain_core.messages import (
     messages_to_dict,
 )
 import schemas
+import cryptographic
+import hashlib
 
 load_dotenv(".supabase_creds")
 
@@ -84,8 +86,8 @@ def save_conversation(conv_id, email, chat, state):
     title = " ".join(first_user.split())[:50] or "New conversation"
 
     payload = {
-        "chat_json": chat,
-        "state_json": state_to_json(state),
+        "chat_json": cryptographic.encrypt_text(chat),
+        "state_json": cryptographic.encrypt_text(state_to_json(state)),
         "updated_at": now,
     }
 
@@ -147,8 +149,8 @@ def load_conversation(conv_id, email):
     row = response.data[0]
 
     return (
-        row["chat_json"],
-        state_from_json(row["state_json"]),
+        cryptographic.decrypt_text(row["chat_json"]),
+        state_from_json(cryptographic.decrypt_text(row["state_json"])),
     )
 
 # Implemented with AI
@@ -179,8 +181,9 @@ def remove_account(actor_role, target_user_id):
         return f"Error deleting account: {str(e)}"
 
 def create_state(email, state, provider="github"):
+    state_hash = hashlib.sha256(state.encode()).hexdigest()
     supabase.table("oauth_states").insert({
-        "state": state,
+        "state": state_hash,
         "email": email,
         "provider": provider,
     }).execute()
@@ -190,7 +193,7 @@ def save_github_token(email, token, github_login):
     '''Saves GitHub access token (permanent, one row per user)'''
     supabase.table("github_tokens").upsert({
         "email": email,
-        "access_token": token,
+        "access_token": cryptographic.encrypt_text(token),
         "github_login": github_login,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }, on_conflict="email").execute()
@@ -198,13 +201,17 @@ def save_github_token(email, token, github_login):
 # Implemented with AI
 def pop_state(state,):
     '''Returns the state row and deletes it (one-time use). None if missing or expired.'''
-    res = supabase.table("oauth_states").select("*").eq("state", state).execute()
-    supabase.table("oauth_states").delete().eq("state", state).execute()
+    state_hash = hashlib.sha256(state.encode()).hexdigest()
+    res = supabase.table("oauth_states").select("*").eq("state", state_hash).execute()
+    supabase.table("oauth_states").delete().eq("state", state_hash).execute()
     return res.data[0] if res.data else None
 
 def get_github_token(email):
     res = supabase.table("github_tokens").select("*").eq("email", email).execute()
-    return res.data[0] if res.data else None
+    if not res.data:
+        return None
+    res.data[0]["access_token"] = cryptographic.decrypt_text(res.data[0]["access_token"])
+    return res.data[0]
 
 def delete_github_token(email):
     supabase.table("github_tokens").delete().eq("email", email).execute()
@@ -224,7 +231,7 @@ def save_notion_token(email, data):
     '''Saves Notion token pair (one row per user). Works for code exchange and refresh.'''
     payload = {
         "email": email,
-        "access_token": data["access_token"],
+        "access_token": cryptographic.encrypt_text(data["access_token"]),
         "refresh_token": data.get("refresh_token"),
         "bot_id": data.get("bot_id"),
         "workspace_id": data.get("workspace_id"),
@@ -237,7 +244,10 @@ def save_notion_token(email, data):
 
 def get_notion_token(email):
     res = supabase.table("notion_tokens").select("*").eq("email", email).execute()
-    return res.data[0] if res.data else None
+    if not res.data:
+        return None
+    res.data[0]["access_token"] = cryptographic.decrypt_text(res.data[0]["access_token"])
+    return res.data[0]
 
 def delete_notion_token(email):
     supabase.table("notion_tokens").delete().eq("email", email).execute()
@@ -252,6 +262,10 @@ def get_unprocessed_github_events(repo):
         .order("id")
         .execute()
     )
+    for event in response.data:
+        event["before_sha"] = cryptographic.decrypt_text(event["before_sha"])
+        event["after_sha"] = cryptographic.decrypt_text(event["after_sha"])
+        event["payload"] = cryptographic.decrypt_text(event["payload"])
 
     return response.data
 
