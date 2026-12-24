@@ -1,0 +1,33 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "8501:8501"
+    env_file:
+      - ./langgraph/.env
+      - ./langgraph/.supabase_creds
+    secrets:
+      - api_key
+
+  smee:
+    build:
+      context: .
+      dockerfile: Dockerfile.smee
+    depends_on:
+      - unicorn
+
+  unicorn:
+    build:
+      context: .
+      dockerfile: Dockerfile.fastapi
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./langgraph/.env
+      - ./langgraph/.supabase_creds
+
+secrets:
+  api_key:
+    file: ./APIkey

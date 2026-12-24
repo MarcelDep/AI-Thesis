@@ -1,0 +1,9 @@
+venv
+APIkey
+chromadb
+**/chroma_db
+**/__pycache__
+**/logs
+.env
+secrets.toml
+.supabase_creds

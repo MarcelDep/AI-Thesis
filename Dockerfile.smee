@@ -1,0 +1,7 @@
+FROM node:22
+
+WORKDIR /app
+
+RUN npm install smee-client
+
+CMD ["npx", "--no-install", "smee", "-u", "https://smee.io/Hcq3r4zTbvfNx5q000", "-t", "http://unicorn:8000/webhook"]
