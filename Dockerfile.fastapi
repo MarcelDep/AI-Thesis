@@ -3,7 +3,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-RUN pip3 install fastapi[standard] python-dotenv supabase
+RUN pip3 install fastapi[standard] python-dotenv supabase cryptography
 
 COPY . .
 
