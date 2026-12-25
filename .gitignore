@@ -8,3 +8,4 @@ chromadb
 .env
 secrets.toml
 .supabase_creds
+.pytest_cache/

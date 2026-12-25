@@ -74,6 +74,7 @@ huggingface_hub==1.24.0
 hyperframe==6.1.0
 idna==3.18
 importlib_resources==7.1.0
+iniconfig==2.3.1
 itsdangerous==2.2.0
 Jinja2==3.1.6
 joblib==1.5.3
@@ -128,6 +129,7 @@ pandas==3.0.3
 pathable==0.6.0
 pillow==12.3.0
 platformdirs==4.14.3
+pluggy==1.7.0
 plumber==2.0.0
 postgrest==2.33.0
 propcache==0.5.2
@@ -150,6 +152,7 @@ PyNaCl==1.6.2
 pyperclip==1.11.0
 PyPika==0.51.1
 pyproject_hooks==1.2.0
+pytest==9.2.0
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.2
 python-json-logger==4.2.0
