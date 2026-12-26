@@ -3,8 +3,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.web
-    ports:
-      - "8501:8501"
     env_file:
       - ./langgraph/.env
       - ./langgraph/.supabase_creds
@@ -16,9 +14,22 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.fastapi
-    ports:
-      - "8000:8000"
     restart: unless-stopped
     env_file:
       - ./langgraph/.env
       - ./langgraph/.supabase_creds
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

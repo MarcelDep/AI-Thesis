@@ -1,0 +1,9 @@
+ai-thesis.duckdns.org {
+    handle /webhook {
+        reverse_proxy unicorn:8000
+    }
+
+    handle {
+        reverse_proxy web:8501
+    }
+}
