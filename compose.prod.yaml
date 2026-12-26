@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     environment:
       PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./langgraph/.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro,Z
 
   unicorn:
     build:
